@@ -13,6 +13,8 @@ from mcp.client.stdio import stdio_client
 import logging
 from logging.handlers import RotatingFileHandler
 from jsonschema import validate, ValidationError
+import time
+import uuid
 
 # Load environment variables
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -216,6 +218,14 @@ async def main():
                     # Collect tools from both servers
                     news_tools = await news_session.list_tools()
                     utility_tools = await utility_session.list_tools()
+                    utility_resources = await utility_session.list_resources()
+
+                    print("\n=== AVAILABLE MCP RESOURCES ===")
+
+                    for resource in utility_resources.resources:
+                        print(f"- Name: {resource.name}")
+                        print(f"- URI: {resource.uri}")
+                        print(f"- Description: {resource.description}")
 
                     for tool in utility_tools.tools:
                         if tool.name == "calculator":
@@ -299,6 +309,17 @@ async def main():
                         "\nBạn muốn thực hiện công việc gì? "
                     )
 
+                    if not user_message.strip():
+                        print("Vui lòng nhập yêu cầu.")
+                        return
+
+                    request_id = str(uuid.uuid4())[:8]
+
+                    logger.info(
+                        "[Request: %s] User request received",
+                        request_id
+                    )
+
                     messages = [
                         {
                             "role": "system",
@@ -324,7 +345,8 @@ async def main():
                         )
 
                         logger.info(
-                            "Agent loop iteration: %s",
+                            "[Request: %s] Agent loop iteration: %s",
+                            request_id,
                             iteration + 1
                         )
 
@@ -350,7 +372,10 @@ async def main():
 
                             print("\n=== AI ASSISTANT ===")
                             print(assistant_message.content or "")
-                            logger.info("Agent completed successfully")
+                            logger.info(
+                                "[Request: %s] Agent completed successfully",
+                                request_id
+                            )
                             break
 
                         messages.append(
@@ -425,7 +450,8 @@ async def main():
                             print(f"Arguments: {arguments}")
 
                             logger.info(
-                                "Tool requested: %s | Arguments: %s",
+                                "[Request: %s] Tool requested: %s | Arguments: %s",
+                                request_id,
                                 tool_name,
                                 arguments
                             )
@@ -433,7 +459,8 @@ async def main():
                             # Find the correct MCP Client
                             session = tool_sessions.get(tool_name)
                             logger.info(
-                                "Calling MCP Server for tool: %s",
+                                "[Request: %s] Calling MCP Server for tool: %s",
+                                request_id,
                                 tool_name
                             )
 
@@ -445,15 +472,30 @@ async def main():
                             else:
                                     
                                 try:
+                                    start_time = time.perf_counter()
+
                                     tool_result = await session.call_tool(
                                         tool_name,
                                         arguments=arguments,
                                     )
 
+                                    duration = time.perf_counter() - start_time
+
+                                    logger.info(
+                                        "[Request: %s] Tool execution completed: %s | Duration: %.3fs",
+                                        request_id,
+                                        tool_name,
+                                        duration
+                                    )
+
                                 except Exception:
+                                    duration = time.perf_counter() - start_time
+
                                     logger.exception(
-                                        "MCP Tool execution failed: %s",
-                                        tool_name
+                                        "[Request: %s] MCP Tool execution failed: %s | Duration: %.3fs",
+                                        request_id,
+                                        tool_name,
+                                        duration
                                     )
 
                                     result_text = (
@@ -470,13 +512,15 @@ async def main():
 
                                     if tool_result.isError:
                                         logger.error(
-                                            "Tool returned an error: %s",
+                                            "[Request: %s] Tool returned an error: %s",
+                                            request_id,
                                             tool_name
                                         )
                                         result_text = f"Tool execution error: {result_text}"
                                     else:
                                         logger.info(
-                                            "Tool executed successfully: %s",
+                                            "[Request: %s] Tool executed successfully: %s",
+                                            request_id,
                                             tool_name
                                         )
 

@@ -30,5 +30,18 @@ def calculator(
     return str(result)
 
 
+@mcp.resource("calculator://guide")
+def calculator_guide() -> str:
+    return """
+    Calculator hỗ trợ 4 phép tính:
+
+    - add: Cộng
+    - subtract: Trừ
+    - multiply: Nhân
+    - divide: Chia
+
+    Không thể chia cho 0.
+    """
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")
