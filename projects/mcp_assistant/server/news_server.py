@@ -15,6 +15,27 @@ load_dotenv(ROOT_DIR / ".env")
 # Khởi tạo MCP Server
 mcp = FastMCP("Technology News Server")
 
+@mcp.prompt()
+def research_news(topic: str) -> str:
+    """
+    Tạo hướng dẫn nghiên cứu tin tức công nghệ.
+    """
+    return f"""
+    Bạn là chuyên gia nghiên cứu tin tức công nghệ.
+
+    Chủ đề cần nghiên cứu: {topic}
+
+    Nhiệm vụ:
+    1. Tìm kiếm các tin tức mới nhất về chủ đề.
+    2. Phân tích nội dung các tin tức.
+    3. Xác định những thông tin quan trọng.
+    4. Tổng hợp kết quả rõ ràng.
+    5. Đính kèm đường dẫn nguồn.
+
+    Không tự bịa thông tin.
+    Nếu không xác minh được thông tin, hãy nói rõ.
+    """
+
 
 @mcp.tool()
 def search_news(query: str, max_results: int = 5) -> str:

@@ -227,6 +227,39 @@ async def main():
                         print(f"- URI: {resource.uri}")
                         print(f"- Description: {resource.description}")
 
+                    news_prompts = await news_session.list_prompts()
+
+                    print("\n=== AVAILABLE MCP PROMPTS ===")
+
+                    for prompt in news_prompts.prompts:
+                        print(f"- Name: {prompt.name}")
+                        print(f"- Description: {prompt.description}")
+
+                    prompt_result = await news_session.get_prompt(
+                        "research_news",
+                        arguments={
+                            "topic": "Artificial Intelligence"
+                        }
+                    )
+
+                    print("\n=== RESEARCH NEWS PROMPT ===")
+
+                    for message in prompt_result.messages:
+                        print(message.content.text)
+
+                    resource_result = await utility_session.read_resource(
+                        "calculator://guide"
+                    )
+
+                    calculator_guide = "\n".join(
+                        content.text
+                        for content in resource_result.contents
+                        if hasattr(content, "text")
+                    )
+
+                    print("\n=== CALCULATOR RESOURCE CONTENT ===")
+                    print(calculator_guide)
+
                     for tool in utility_tools.tools:
                         if tool.name == "calculator":
                             print("\n=== UPDATED CALCULATOR SCHEMA ===")
@@ -315,6 +348,25 @@ async def main():
 
                     request_id = str(uuid.uuid4())[:8]
 
+                    research_prompt = ""
+
+                    if any(
+                        keyword in user_message.lower()
+                        for keyword in ["nghiên cứu", "research", "tin tức", "news"]
+                    ):
+                        prompt_result = await news_session.get_prompt(
+                            "research_news",
+                            arguments={
+                                "topic": user_message
+                            }
+                        )
+
+                        research_prompt = "\n".join(
+                            message.content.text
+                            for message in prompt_result.messages
+                            if hasattr(message.content, "text")
+                        )
+
                     logger.info(
                         "[Request: %s] User request received",
                         request_id
@@ -327,7 +379,17 @@ async def main():
                                 "Bạn là trợ lý AI có khả năng nghiên cứu "
                                 "tin tức và thực hiện tính toán. "
                                 "Sử dụng các Tools phù hợp với yêu cầu. "
-                                "Không tự bịa thông tin."
+                                "Không tự bịa thông tin.\n\n"
+
+                                "=== CALCULATOR RESOURCE ===\n"
+                                "Dưới đây là hướng dẫn sử dụng Calculator:\n"
+                                f"{calculator_guide}\n\n"
+
+                                "Hãy tham khảo hướng dẫn này khi cần thực hiện "
+                                "các phép tính.\n\n"
+
+                                "=== MCP RESEARCH PROMPT ===\n"
+                                f"{research_prompt}"
                             ),
                         },
                         {
@@ -335,7 +397,6 @@ async def main():
                             "content": user_message,
                         },
                     ]
-
                     # Agent Loop
                     for iteration in range(MAX_ITERATIONS):
 
