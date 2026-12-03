@@ -1,5 +1,6 @@
 
 import json
+import logging
 import os
 from pathlib import Path
 
@@ -12,8 +13,22 @@ from tavily import TavilyClient
 ROOT_DIR = Path(__file__).resolve().parents[3]
 load_dotenv(ROOT_DIR / ".env")
 
+# Logging
+LOG_DIR = ROOT_DIR / "projects" / "mcp_assistant" / "logs"
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+
+logging.basicConfig(
+    filename=LOG_DIR / "news_server.log",
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s",
+    encoding="utf-8",
+)
+
+logger = logging.getLogger("news_server")
+
 # Khởi tạo MCP Server
 mcp = FastMCP("Technology News Server")
+
 
 @mcp.prompt()
 def research_news(topic: str) -> str:
@@ -38,25 +53,36 @@ def research_news(topic: str) -> str:
 
 
 @mcp.tool()
-def search_news(query: str, max_results: int = 5) -> str:
+def search_news(
+    query: str,
+    max_results: int = 5
+) -> str:
     """
     Tìm kiếm tin tức công nghệ trên Internet bằng Tavily.
-    Trả về tiêu đề, nội dung, ngày đăng và đường dẫn nguồn.
+
+    Args:
+        query: Chủ đề hoặc từ khóa cần tìm kiếm.
+        max_results: Số lượng kết quả mong muốn, từ 1 đến 20.
     """
+
+    # Validate input
+    if not query or not query.strip():
+        return "Lỗi: Query không được để trống."
+
+    if not isinstance(max_results, int) or not 1 <= max_results <= 20:
+        return "Lỗi: max_results phải là số nguyên từ 1 đến 20."
 
     api_key = os.getenv("TAVILY_API_KEY")
 
     if not api_key:
-        return "Lỗi: Chưa cấu hình TAVILY_API_KEY trong file .env."
-
-    if not 1 <= max_results <= 20:
-        return "Lỗi: max_results phải nằm trong khoảng 1 đến 20."
+        logger.error("Missing TAVILY_API_KEY")
+        return "Lỗi: Chưa cấu hình dịch vụ tìm kiếm."
 
     try:
         client = TavilyClient(api_key=api_key)
 
         response = client.search(
-            query=query,
+            query=query.strip(),
             topic="news",
             time_range="week",
             max_results=max_results,
@@ -64,15 +90,30 @@ def search_news(query: str, max_results: int = 5) -> str:
 
         results = response.get("results", [])
 
+        logger.info(
+            "News search completed | Query: %s | Results: %s",
+            query,
+            len(results),
+        )
+
+        for index, item in enumerate(results, start=1):
+            logger.info(
+                "Result %s | Title: %s | URL: %s | Published: %s",
+                index,
+                item.get("title"),
+                item.get("url"),
+                item.get("published_date"),
+            )
+
         return json.dumps(
             results,
             ensure_ascii=False,
-            indent=2
+            indent=2,
         )
 
-    except Exception as error:
-        return f"Lỗi tìm kiếm tin tức: {error}"
-
+    except Exception:
+        logger.exception("News search failed")
+        return "Lỗi: Không thể tìm kiếm tin tức lúc này."
 
 
 if __name__ == "__main__":
