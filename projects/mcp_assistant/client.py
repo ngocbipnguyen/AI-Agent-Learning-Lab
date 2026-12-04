@@ -16,6 +16,8 @@ from jsonschema import validate, ValidationError
 import time
 import uuid
 
+from pydantic import AnyUrl
+from mcp import types
 # Load environment variables
 ROOT_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT_DIR / ".env", override=True)
@@ -93,6 +95,23 @@ def validate_tool_arguments(arguments, schema):
         return False, error.message
 
 
+async def handle_list_roots(context):
+    logger.info("MCP Server requested client Roots")
+
+    return types.ListRootsResult(
+        roots=[
+            types.Root(
+                uri=AnyUrl(
+                    "file:///D:/agent/AI-Agent-Learning-Lab/documents"
+                ),
+                name="documents",
+            )
+        ]
+    )
+
+
+
+
 async def main():
 
     # Configure News Server
@@ -117,11 +136,13 @@ async def main():
         ):
 
             async with ClientSession(
-                news_read, news_write
+                news_read, news_write,
+                list_roots_callback=handle_list_roots,
             ) as news_session:
 
                 async with ClientSession(
-                    utility_read, utility_write
+                    utility_read, utility_write,
+                    list_roots_callback=handle_list_roots,
                 ) as utility_session:
 
                     # Initialize both sessions
@@ -131,6 +152,15 @@ async def main():
 
                         await utility_session.initialize()
                         logger.info("Utility MCP Server initialized")
+
+                        # Test Roots callback
+                        # roots_result = await news_session.list_roots()
+
+                        # print("\n=== AVAILABLE MCP ROOTS ===")
+
+                        # for root in roots_result.roots:
+                        #     print(f"- Name: {root.name}")
+                        #     print(f"- URI: {root.uri}")
 
                     except Exception:
                         logger.exception("Failed to initialize MCP Servers")
