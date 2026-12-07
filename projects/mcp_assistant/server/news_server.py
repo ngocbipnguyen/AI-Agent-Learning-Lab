@@ -8,7 +8,8 @@ from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 from tavily import TavilyClient
 
-
+from mcp.server.fastmcp import FastMCP, Context
+from mcp import types
 # Load file .env tại thư mục gốc repository
 ROOT_DIR = Path(__file__).resolve().parents[3]
 load_dotenv(ROOT_DIR / ".env")
@@ -29,6 +30,49 @@ logger = logging.getLogger("news_server")
 # Khởi tạo MCP Server
 mcp = FastMCP("Technology News Server")
 
+
+@mcp.tool()
+async def analyze_news_with_sampling(
+    text: str,
+    ctx: Context,
+) -> str:
+    """
+    Phân tích nội dung tin tức bằng MCP Sampling.
+    """
+
+    result = await ctx.session.create_message(
+        messages=[
+            types.SamplingMessage(
+                role="user",
+                content=types.TextContent(
+                    type="text",
+                    text=f"Phân tích nội dung tin tức sau:\n{text}",
+                ),
+            )
+        ],
+        max_tokens=500,
+        system_prompt=(
+            "Bạn là chuyên gia phân tích tin tức công nghệ. "
+            "Hãy phân tích nội dung, xác định thông tin quan trọng, "
+            "tác động và những điểm cần lưu ý."
+        ),
+        include_context="none",
+        temperature=0.2,
+    )
+
+    logger.info(
+        "Sampling response received from Client"
+    )
+
+    if isinstance(result, types.CreateMessageResult):
+        if isinstance(result.content, types.TextContent):
+            logger.info(
+                "Sampling result returned to Host | Characters: %s",
+                len(result.content.text),
+            )
+            return result.content.text
+
+    return "Sampling không trả về nội dung văn bản."
 
 @mcp.prompt()
 def research_news(topic: str) -> str:

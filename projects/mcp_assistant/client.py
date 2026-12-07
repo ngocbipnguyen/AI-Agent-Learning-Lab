@@ -18,6 +18,8 @@ import uuid
 
 from pydantic import AnyUrl
 from mcp import types
+from mcp.shared.context import RequestContext
+from typing import Any
 # Load environment variables
 ROOT_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT_DIR / ".env", override=True)
@@ -112,6 +114,43 @@ async def handle_list_roots(context):
 
 
 
+
+async def handle_sampling(context, params):
+    logger.info("Sampling request received from MCP Server")
+
+    system_prompt = params.systemPrompt or (
+        "Bạn là trợ lý AI chuyên phân tích tin tức công nghệ."
+    )
+
+    messages = [{"role": "system", "content": system_prompt}]
+
+    for message in params.messages:
+        if not isinstance(message.content, types.TextContent):
+            raise ValueError("Sampling hiện chỉ hỗ trợ nội dung dạng Text.")
+
+        messages.append({
+            "role": message.role,
+            "content": message.content.text,
+        })
+
+    response = openai_client.chat.completions.create(
+        model=MODEL_NAME,
+        messages=messages,
+        max_tokens=params.maxTokens,
+        temperature=params.temperature,
+    )
+
+    result_text = response.choices[0].message.content or ""
+
+    logger.info("Sampling completed successfully")
+
+    return types.CreateMessageResult(
+        role="assistant",
+        content=types.TextContent(type="text", text=result_text),
+        model=MODEL_NAME,
+        stopReason="endTurn",
+    )
+
 async def main():
 
     # Configure News Server
@@ -138,6 +177,7 @@ async def main():
             async with ClientSession(
                 news_read, news_write,
                 list_roots_callback=handle_list_roots,
+                sampling_callback=handle_sampling,
             ) as news_session:
 
                 async with ClientSession(
