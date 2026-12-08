@@ -151,6 +151,41 @@ async def handle_sampling(context, params):
         stopReason="endTurn",
     )
 
+
+async def handle_elicitation(context, params):
+    logger.info("Elicitation request received from MCP Server")
+
+    print("\n=== MCP ELICITATION ===")
+    print(params.message)
+
+    if params.mode != "form":
+        logger.warning(
+            "Unsupported elicitation mode: %s",
+            params.mode
+        )
+        return types.ElicitResult(
+            action="decline"
+        )
+
+    confirmed = input(
+        "Bạn có đồng ý không? (y/n): "
+    ).strip().lower()
+
+    if confirmed == "y":
+        logger.info("User accepted elicitation")
+
+        return types.ElicitResult(
+            action="accept",
+            content={"confirmed": True}
+        )
+
+    logger.info("User declined elicitation")
+
+    return types.ElicitResult(
+        action="decline"
+    )
+
+
 async def main():
 
     # Configure News Server
@@ -178,6 +213,7 @@ async def main():
                 news_read, news_write,
                 list_roots_callback=handle_list_roots,
                 sampling_callback=handle_sampling,
+                elicitation_callback=handle_elicitation,
             ) as news_session:
 
                 async with ClientSession(
@@ -577,9 +613,10 @@ async def main():
 
                                     if tool_result.isError:
                                         logger.error(
-                                            "[Request: %s] Tool returned an error: %s",
+                                            "[Request: %s] Tool returned an error: %s | Details: %s",
                                             request_id,
-                                            tool_name
+                                            tool_name,
+                                            tool_result.content
                                         )
                                         result_text = f"Tool execution error: {result_text}"
                                     else:

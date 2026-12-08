@@ -2,12 +2,47 @@
 from typing import Literal
 
 from pydantic import Field
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import FastMCP, Context
 from mcp.server.fastmcp.exceptions import ToolError
 
 
 mcp = FastMCP("Utility Server")
 
+
+@mcp.tool()
+async def calculate_with_confirmation(
+    a: float,
+    b: float,
+    ctx: Context,
+) -> str:
+    """
+    Yêu cầu người dùng xác nhận trước khi thực hiện phép nhân.
+    """
+
+    result = await ctx.session.elicit(
+        message=f"Bạn có đồng ý thực hiện phép tính {a} × {b} không?",
+        requestedSchema={
+            "type": "object",
+            "properties": {
+                "confirmed": {
+                    "type": "boolean",
+                    "title": "Xác nhận phép tính",
+                    "description": "Bạn có đồng ý thực hiện phép tính này không?"
+                }
+            },
+            "required": ["confirmed"]
+        }
+    )
+
+    if result.action != "accept":
+        return f"Người dùng không xác nhận phép tính. Trạng thái: {result.action}"
+
+    if not result.content or not result.content.get("confirmed"):
+        return "Người dùng không đồng ý thực hiện phép tính."
+
+    answer = a * b
+
+    return f"Kết quả phép tính {a} × {b} = {answer}"
 
 @mcp.tool()
 def calculator(
