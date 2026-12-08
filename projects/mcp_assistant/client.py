@@ -186,6 +186,46 @@ async def handle_elicitation(context, params):
     )
 
 
+# async def test_mcp_task(session):
+#     print("\n=== MCP TASK TEST ===")
+
+#     # 1. Create Task
+#     task_result = await session.experimental.call_tool_as_task(
+#         "long_running_task",
+#         arguments={"seconds": 10},
+#         ttl=60000
+#     )
+
+#     task_id = task_result.task.taskId
+
+#     print(f"Task ID: {task_id}")
+#     print(f"Initial status: {task_result.task.status}")
+
+#     # 2. Poll Task
+#     from mcp.client.experimental.tasks import poll_until_terminal
+
+#     async for status in poll_until_terminal(
+#         session.experimental.get_task,
+#         task_id
+#     ):
+#         print(
+#             f"Task status: {status.status} | "
+#             f"Updated: {status.lastUpdatedAt}"
+#         )
+
+#     # 3. Get final result
+#     result = await session.experimental.get_task_result(
+#         task_id,
+#         types.CallToolResult
+#     )
+
+#     print("\n=== TASK RESULT ===")
+
+#     for content in result.content:
+#         if isinstance(content, types.TextContent):
+#             print(content.text)
+
+
 async def main():
 
     # Configure News Server
@@ -219,8 +259,18 @@ async def main():
                 async with ClientSession(
                     utility_read, utility_write,
                     list_roots_callback=handle_list_roots,
+                    elicitation_callback=handle_elicitation,
                 ) as utility_session:
 
+                    print(
+                        "News Elicitation callback:",
+                        news_session._elicitation_callback.__name__
+                    )
+
+                    print(
+                        "Utility Elicitation callback:",
+                        utility_session._elicitation_callback.__name__
+                    )
                     # Initialize both sessions
                     try:
                         await news_session.initialize()
@@ -247,6 +297,22 @@ async def main():
                     print("Utility MCP Server connected!")
                     logger.info("News MCP Server connected")
                     logger.info("Utility MCP Server connected")
+
+                    # Test MCP Tasks
+                    async def handle_progress(progress, total, message):
+                        print(
+                            f"[PROGRESS] {progress}/{total} | {message}"
+                        )
+
+                    result = await utility_session.call_tool(
+                        "long_running_task",
+                        arguments={"seconds": 10},
+                        progress_callback=handle_progress,
+                    )
+
+                    for content in result.content:
+                        if isinstance(content, types.TextContent):
+                            print(content.text)
 
                     # Collect tools from both servers
                     news_tools = await news_session.list_tools()

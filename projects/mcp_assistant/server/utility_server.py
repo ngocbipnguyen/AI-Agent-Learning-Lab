@@ -4,10 +4,30 @@ from typing import Literal
 from pydantic import Field
 from mcp.server.fastmcp import FastMCP, Context
 from mcp.server.fastmcp.exceptions import ToolError
+import asyncio
+from mcp.server.fastmcp import Context
 
 
 mcp = FastMCP("Utility Server")
+mcp._mcp_server.experimental.enable_tasks()
 
+@mcp.tool()
+async def long_running_task(
+    ctx: Context,
+    seconds: int = 10,
+) -> str:
+    """Mô phỏng công việc chạy lâu và báo tiến độ."""
+
+    for i in range(seconds):
+        await asyncio.sleep(1)
+
+        await ctx.report_progress(
+            progress=i + 1,
+            total=seconds,
+            message=f"Đang xử lý: {i + 1}/{seconds} giây"
+        )
+
+    return f"Task hoàn thành sau {seconds} giây."
 
 @mcp.tool()
 async def calculate_with_confirmation(
