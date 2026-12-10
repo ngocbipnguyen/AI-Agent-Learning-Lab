@@ -10,12 +10,25 @@ import inspect
 from collections import deque
 import time
 import logging
+import uuid
 load_dotenv(override=True)
 
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 MODEL_NAME = os.getenv("MODEL_NAME", "gpt-4o-mini")
 
 
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s",
+    handlers=[
+        logging.FileHandler(
+            "projects/business_automation/agent.log",
+            encoding="utf-8"
+        ),
+        logging.StreamHandler()
+    ]
+)
 # TOOL 4: Giả lập Tool chạy lâu
 # TOOL 4: Giả lập Tool chạy lâu
 async def slow_tool():
@@ -187,6 +200,12 @@ def run_agent(email: str):
         max_calls=3,
         time_window=10
     )
+    request_id = str(uuid.uuid4())[:8]
+
+    logging.info(
+        f"Agent started | request_id={request_id}"
+    )
+    agent_start_time = time.perf_counter()
     TEST_RATE_LIMIT = False
     if TEST_RATE_LIMIT:
         print("\n=== RATE LIMIT INTEGRATION TEST ===")
@@ -241,7 +260,10 @@ def run_agent(email: str):
 
     for iteration in range(MAX_ITERATIONS):
 
-        print(f"\n[Agent Loop] Iteration {iteration + 1}/{MAX_ITERATIONS}")
+        logging.info(
+            f"[request_id={request_id}] Agent iteration "
+            f"{iteration + 1}/{MAX_ITERATIONS}"
+        )
 
         response = client.chat.completions.create(
             model=MODEL_NAME,
@@ -257,6 +279,15 @@ def run_agent(email: str):
         if not assistant_message.tool_calls:
 
             print("\n=== AI BUSINESS AGENT ===")
+            total_time = time.perf_counter() - agent_start_time
+
+            logging.info(
+                f"[request_id={request_id}] "
+                f"Total execution time: {total_time:.2f}s"
+            )
+            logging.info(
+                f"[request_id={request_id}] Agent completed successfully."
+            )
             print(assistant_message.content)
 
             break
@@ -270,6 +301,9 @@ def run_agent(email: str):
         for tool_call in assistant_message.tool_calls:
 
             tool_name = tool_call.function.name
+            logging.info(
+                f"[request_id={request_id}] Selected tool: {tool_name}"
+            )
             arguments = json.loads(tool_call.function.arguments)
             # Validate và kiểm soát dữ liệu đầu vào
             if tool_name in ["create_support_ticket", "forward_to_sales"]:
@@ -304,6 +338,7 @@ def run_agent(email: str):
             for attempt in range(MAX_RETRIES + 1):
 
                 try:
+                    start_time = time.perf_counter()
                     # Validate dữ liệu
                     validate_tool_arguments(tool_name, arguments)
 
@@ -319,8 +354,22 @@ def run_agent(email: str):
                                 TOOL_TIMEOUT
                             )
                         )
+
+                
                     else:
                         result = tool_function(**arguments)
+
+                    execution_time = time.perf_counter() - start_time
+
+                    logging.info(
+                        f"[request_id={request_id}] "
+                        f"Tool {tool_name} completed in {execution_time:.2f}s"
+                    )
+                    logging.info(
+                        f"[request_id={request_id}] "
+                        f"Tool {tool_name} executed successfully."
+                    )
+
 
                     # Tool thành công -> dừng Retry
                     break
@@ -337,9 +386,9 @@ def run_agent(email: str):
                     break
 
                 except Exception as e:
-                    print(
-                        f"[TOOL ERROR] {tool_name} "
-                        f"(Attempt {attempt + 1}/{MAX_RETRIES + 1}): {e}"
+                    logging.exception(
+                        f"Tool {tool_name} failed "
+                        f"(Attempt {attempt + 1}/{MAX_RETRIES + 1})"
                     )
 
                     if attempt == MAX_RETRIES:
