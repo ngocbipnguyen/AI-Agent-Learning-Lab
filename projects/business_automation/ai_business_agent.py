@@ -3,16 +3,44 @@ import os
 import json
 from openai import OpenAI
 from dotenv import load_dotenv
+import asyncio
+import time
+import inspect
 
+from collections import deque
+import time
+import logging
 load_dotenv(override=True)
 
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 MODEL_NAME = os.getenv("MODEL_NAME", "gpt-4o-mini")
 
 
+# TOOL 4: Giả lập Tool chạy lâu
+# TOOL 4: Giả lập Tool chạy lâu
+async def slow_tool():
+    print("\n[TOOL EXECUTION]")
+    print("Slow tool is running...")
+
+    await asyncio.sleep(10)
+
+    return json.dumps({
+        "status": "success",
+        "message": "Slow tool completed"
+    }, ensure_ascii=False)
+
+async def execute_tool_with_timeout(
+    tool_function,
+    arguments,
+    timeout
+):
+    return await asyncio.wait_for(
+        tool_function(**arguments),
+        timeout=timeout
+    )
 # TOOL 1: Tạo support ticket
 def create_support_ticket(email: str):
-    raise RuntimeError("Database connection failed!")
+    # raise RuntimeError("Database connection failed!")
     ticket = {
         "ticket_id": "SUP-001",
         "department": "support",
@@ -121,7 +149,8 @@ tools = [
 tool_registry = {
     "create_support_ticket": create_support_ticket,
     "forward_to_sales": forward_to_sales,
-    "draft_support_reply": draft_support_reply
+    "draft_support_reply": draft_support_reply,
+    "slow_tool": slow_tool
 }
 
 
@@ -141,6 +170,9 @@ def validate_tool_arguments(tool_name: str, arguments: dict):
 
         if not isinstance(ticket_id, str) or not ticket_id.strip():
             raise ValueError("Ticket ID không hợp lệ.")
+    elif tool_name == "slow_tool":
+        if arguments:
+            raise ValueError("slow_tool không nhận arguments.")
 
     else:
         raise ValueError(f"Tool không được phép: {tool_name}")
@@ -151,7 +183,21 @@ def validate_tool_arguments(tool_name: str, arguments: dict):
 
 
 def run_agent(email: str):
+    limiter = RateLimiter(
+        max_calls=3,
+        time_window=10
+    )
+    TEST_RATE_LIMIT = False
+    if TEST_RATE_LIMIT:
+        print("\n=== RATE LIMIT INTEGRATION TEST ===")
 
+        for i in range(4):
+            if limiter.allow_request():
+                print(f"Tool Call {i + 1}: ALLOWED")
+            else:
+                print(f"Tool Call {i + 1}: BLOCKED")
+
+        return
     messages = [
         {
             "role": "system",
@@ -189,6 +235,9 @@ def run_agent(email: str):
     MAX_ITERATIONS = 5
     # Giới hạn số lần thử lại Tool
     MAX_RETRIES = 2
+
+    # Giới hạn thời gian thực thi Tool (giây)
+    TOOL_TIMEOUT = 3
 
     for iteration in range(MAX_ITERATIONS):
 
@@ -235,6 +284,21 @@ def run_agent(email: str):
             if not tool_function:
                 raise ValueError(f"Unknown tool: {tool_name}")
 
+            if not limiter.allow_request():
+                print("[RATE LIMIT] Too many tool calls.")
+
+                result = json.dumps({
+                    "status": "error",
+                    "error": "Rate limit exceeded."
+                }, ensure_ascii=False)
+
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": result
+                })
+
+                continue
             
             # Retry Mechanism
             for attempt in range(MAX_RETRIES + 1):
@@ -246,9 +310,30 @@ def run_agent(email: str):
                     print("[AGENT] Arguments validated successfully.")
 
                     # Thực thi Tool
-                    result = tool_function(**arguments)
+                    # Kiểm tra Tool có phải hàm bất đồng bộ không
+                    if inspect.iscoroutinefunction(tool_function):
+                        result = asyncio.run(
+                            execute_tool_with_timeout(
+                                tool_function,
+                                arguments,
+                                TOOL_TIMEOUT
+                            )
+                        )
+                    else:
+                        result = tool_function(**arguments)
 
                     # Tool thành công -> dừng Retry
+                    break
+
+                except ValueError as e:
+                    print(f"[VALIDATION ERROR] {tool_name}: {e}")
+
+                    result = json.dumps({
+                        "status": "error",
+                        "tool": tool_name,
+                        "error": str(e)
+                    }, ensure_ascii=False)
+
                     break
 
                 except Exception as e:
@@ -257,7 +342,6 @@ def run_agent(email: str):
                         f"(Attempt {attempt + 1}/{MAX_RETRIES + 1}): {e}"
                     )
 
-                    # Đã hết số lần thử
                     if attempt == MAX_RETRIES:
                         result = json.dumps({
                             "status": "error",
@@ -278,6 +362,26 @@ def run_agent(email: str):
         print("\n[AGENT] Maximum iterations reached.")
 
 
+class RateLimiter:
+
+    def __init__(self, max_calls, time_window):
+        self.max_calls = max_calls
+        self.time_window = time_window
+        self.calls = deque()
+
+    def allow_request(self):
+        now = time.monotonic()
+
+        # Xóa các request đã nằm ngoài time window
+        while self.calls and now - self.calls[0] >= self.time_window:
+            self.calls.popleft()
+
+        if len(self.calls) >= self.max_calls:
+            return False
+
+        self.calls.append(now)
+        return True
+
 
 if __name__ == "__main__":
 
@@ -289,6 +393,78 @@ if __name__ == "__main__":
     run_agent(email)
 
 
+# if __name__ == "__main__":
+
+#     limiter = RateLimiter(
+#         max_calls=3,
+#         time_window=10
+#     )
+
+#     for i in range(5):
+#         if limiter.allow_request():
+#             print(f"Request {i + 1}: ALLOWED")
+#         else:
+#             print(f"Request {i + 1}: BLOCKED")
+# if __name__ == "__main__":
+
+#     limiter = RateLimiter(
+#         max_calls=3,
+#         time_window=10
+#     )
+
+#     for i in range(5):
+#         if limiter.allow_request():
+#             print(f"Request {i + 1}: ALLOWED")
+#         else:
+#             print(f"Request {i + 1}: BLOCKED")
+
+
+
+# if __name__ == "__main__":
+
+#     TOOL_TIMEOUT = 3
+#     MAX_RETRIES = 2
+#     arguments = {}
+
+#     for attempt in range(MAX_RETRIES + 1):
+#         try:
+#             print(
+#                 f"\n[TEST] Attempt "
+#                 f"{attempt + 1}/{MAX_RETRIES + 1}"
+#             )
+
+#             result = asyncio.run(
+#                 execute_tool_with_timeout(
+#                     slow_tool,
+#                     arguments,
+#                     TOOL_TIMEOUT
+#                 )
+#             )
+
+#             print(result)
+#             break
+
+#         except asyncio.TimeoutError:
+#             print("[TIMEOUT] Tool execution exceeded 3 seconds!")
+
+#             if attempt == MAX_RETRIES:
+#                 print("[FAILED] All retry attempts exhausted.")
+
+# if __name__ == "__main__":
+
+#     async def test_timeout():
+#         try:
+#             result = await asyncio.wait_for(
+#                 slow_tool(),
+#                 timeout=3
+#             )
+
+#             print(result)
+
+#         except asyncio.TimeoutError:
+#             print("[TIMEOUT] Tool execution exceeded 3 seconds!")
+
+#     asyncio.run(test_timeout())
 
 # if __name__ == "__main__":
 #     # Test 1: Email hợp lệ
