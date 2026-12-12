@@ -29,6 +29,27 @@ logging.basicConfig(
         logging.StreamHandler()
     ]
 )
+
+import re
+
+def mask_sensitive_data(text: str) -> str:
+    """Che giấu email và số điện thoại trong dữ liệu."""
+
+    # Che giấu email
+    text = re.sub(
+        r'[\w.+-]+@[\w.-]+\.\w+',
+        '[EMAIL_MASKED]',
+        text
+    )
+
+    # Che giấu số điện thoại Việt Nam
+    text = re.sub(
+        r'(?<!\d)(?:\+84|0)\d{9,10}(?!\d)',
+        '[PHONE_MASKED]',
+        text
+    )
+
+    return text
 # TOOL 4: Giả lập Tool chạy lâu
 # TOOL 4: Giả lập Tool chạy lâu
 async def slow_tool():
@@ -445,7 +466,11 @@ def run_agent(email: str):
                 arguments["email"] = email
 
             print(f"\n[AGENT] Selected tool: {tool_name}")
-            print(f"[AGENT] Arguments: {arguments}")
+            safe_arguments = mask_sensitive_data(
+                json.dumps(arguments, ensure_ascii=False)
+            )
+
+            print(f"[AGENT] Arguments: {safe_arguments}")
 
             
             
@@ -614,19 +639,40 @@ class RateLimiter:
 
 if __name__ == "__main__":
 
+    test_data = {
+        "email": "customer@example.com",
+        "phone": "0987654321"
+    }
+
+    safe_data = mask_sensitive_data(
+        json.dumps(test_data, ensure_ascii=False)
+    )
+
+    print("Original data:", test_data)
+    print("Masked data:", safe_data)
+
+# if __name__ == "__main__":
+
+# #     email = (
+# #         "Đơn hàng của tôi bị giao chậm 5 ngày. "
+# #         "Tôi rất thất vọng và muốn được hỗ trợ giải quyết."
+# #     )
+
+# #     run_agent(email)
+#     # Kiểm thử quyền truy cập Tool
 #     email = (
 #         "Đơn hàng của tôi bị giao chậm 5 ngày. "
 #         "Tôi rất thất vọng và muốn được hỗ trợ giải quyết."
 #     )
 
 #     run_agent(email)
-    # Kiểm thử quyền truy cập Tool
-    email = (
-        "Đơn hàng của tôi bị giao chậm 5 ngày. "
-        "Tôi rất thất vọng và muốn được hỗ trợ giải quyết."
-    )
+    # test_data = (
+    #     "Email: customer@example.com, "
+    #     "Số điện thoại: 0987654321"
+    # )
 
-    run_agent(email)
+    # print("Original:", test_data)
+    # print("Masked:", mask_sensitive_data(test_data))
     # test_tool_permission()
 
 # if __name__ == "__main__":
