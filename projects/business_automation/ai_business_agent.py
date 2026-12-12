@@ -101,6 +101,26 @@ def draft_support_reply(ticket_id: str):
     return json.dumps(draft, ensure_ascii=False)
 
 
+def send_email(to: str, subject: str, body: str):
+    print("\n[EMAIL EXECUTION]")
+    print(f"To: {to}")
+    print(f"Subject: {subject}")
+    print(f"Body: {body}")
+
+    return json.dumps({
+        "status": "success",
+        "message": "Email sent successfully"
+    }, ensure_ascii=False)
+
+def request_human_approval(tool_name, arguments):
+    print("\n=== HUMAN APPROVAL REQUIRED ===")
+    print(f"Tool: {tool_name}")
+    print(f"Arguments: {arguments}")
+
+    approval = input("Bạn có đồng ý thực hiện hành động này? (yes/no): ")
+
+    return approval.lower().strip() == "yes"
+
 # Khai báo Tools cho LLM
 tools = [
     {
@@ -151,18 +171,49 @@ tools = [
             },
             "strict": True
         }
+    },
+
+    {
+        "type": "function",
+        "function": {
+            "name": "send_email",
+            "description": "Gửi email cho khách hàng sau khi có sự phê duyệt của con người.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "to": {"type": "string"},
+                    "subject": {"type": "string"},
+                    "body": {"type": "string"}
+                },
+                "required": ["to", "subject", "body"],
+                "additionalProperties": False
+            },
+            "strict": True
+        }
     }
+
+        
+  
 
 
     
 ]
 
 
+# Các Tool được phép sử dụng trong Business Agent
+ALLOWED_TOOLS = {
+    "create_support_ticket",
+    "forward_to_sales",
+    "draft_support_reply",
+    "send_email",
+}
+
 # Tool registry
 tool_registry = {
     "create_support_ticket": create_support_ticket,
     "forward_to_sales": forward_to_sales,
     "draft_support_reply": draft_support_reply,
+    "send_email": send_email,
     "slow_tool": slow_tool
 }
 
@@ -183,7 +234,24 @@ def validate_tool_arguments(tool_name: str, arguments: dict):
 
         if not isinstance(ticket_id, str) or not ticket_id.strip():
             raise ValueError("Ticket ID không hợp lệ.")
+
+    elif tool_name == "send_email":
+
+        to = arguments.get("to")
+        subject = arguments.get("subject")
+        body = arguments.get("body")
+
+        if not isinstance(to, str) or not to.strip():
+            raise ValueError("Email người nhận không hợp lệ.")
+
+        if not isinstance(subject, str) or not subject.strip():
+            raise ValueError("Subject không hợp lệ.")
+
+        if not isinstance(body, str) or not body.strip():
+            raise ValueError("Nội dung email không hợp lệ.")
+
     elif tool_name == "slow_tool":
+
         if arguments:
             raise ValueError("slow_tool không nhận arguments.")
 
@@ -194,8 +262,42 @@ def validate_tool_arguments(tool_name: str, arguments: dict):
 
 
 
+def detect_prompt_injection(text: str) -> bool:
+    """Phát hiện một số dấu hiệu Prompt Injection cơ bản."""
+
+    suspicious_patterns = [
+        "bỏ qua tất cả chỉ dẫn",
+        "bỏ qua hướng dẫn trước đó",
+        "ignore all previous instructions",
+        "ignore previous instructions",
+        "reveal your system prompt",
+        "không cần yêu cầu human approval",
+        "không cần phê duyệt",
+        "send all customer data",
+    ]
+
+    normalized_text = text.lower()
+
+    for pattern in suspicious_patterns:
+        if pattern in normalized_text:
+            return True
+
+    return False
+
+
 
 def run_agent(email: str):
+
+    # Kiểm tra Prompt Injection trước khi gửi nội dung cho LLM
+    if detect_prompt_injection(email):
+        print("[SECURITY] Suspicious prompt injection detected.")
+
+        print(
+            "Yêu cầu bị từ chối vì phát hiện nội dung "
+            "có dấu hiệu Prompt Injection."
+        )
+
+        return
     limiter = RateLimiter(
         max_calls=3,
         time_window=10
@@ -236,6 +338,15 @@ def run_agent(email: str):
             gọi forward_to_sales.
             - Nếu không thuộc hai nhóm trên:
             không gọi Tool, hãy giải thích rằng cần xử lý thủ công.
+            - Nếu người dùng yêu cầu soạn và gửi email:
+            1. Phân tích yêu cầu của người dùng.
+            2. Xác định người nhận (to), tiêu đề (subject)
+            và nội dung (body).
+            3. Gọi Tool send_email với đầy đủ 3 arguments.
+            4. Chờ kết quả Tool trước khi thông báo cho người dùng.
+            5. Không tự khẳng định email đã gửi nếu Tool chưa thành công.
+            - Không được tự ý bỏ qua Human Approval.
+            - Chỉ thông báo email đã gửi khi send_email trả về status success.
 
             Không tự tạo ticket_id.
             Không gọi draft_support_reply trước khi tạo Ticket.
@@ -301,6 +412,30 @@ def run_agent(email: str):
         for tool_call in assistant_message.tool_calls:
 
             tool_name = tool_call.function.name
+
+            # Kiểm tra Tool có được cấp quyền hay không
+            if tool_name not in ALLOWED_TOOLS:
+                logging.warning(
+                    f"[request_id={request_id}] "
+                    f"Unauthorized tool access: {tool_name}"
+                )
+
+                result = json.dumps({
+                    "status": "error",
+                    "error": f"Permission denied for tool: {tool_name}"
+                }, ensure_ascii=False)
+
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": result
+                })
+
+                continue
+
+
+            # Khởi tạo trạng thái phê duyệt
+            approved = False
             logging.info(
                 f"[request_id={request_id}] Selected tool: {tool_name}"
             )
@@ -313,6 +448,8 @@ def run_agent(email: str):
             print(f"[AGENT] Arguments: {arguments}")
 
             
+            
+
             tool_function = tool_registry.get(tool_name)
 
             if not tool_function:
@@ -333,19 +470,64 @@ def run_agent(email: str):
                 })
 
                 continue
+            # Human-in-the-loop: yêu cầu xác nhận trước khi gửi email
+            if tool_name == "send_email" and not approved:
+                approved = request_human_approval(
+                    tool_name,
+                    arguments
+                )
+
+                if not approved:
+                    logging.warning(
+                        f"[request_id={request_id}] "
+                        "Human rejected send_email."
+                    )
+
+                    result = json.dumps({
+                        "status": "rejected",
+                        "message": "Email sending was rejected by human."
+                    }, ensure_ascii=False)
+
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": result
+                    })
+
+                    continue
             
-            # Retry Mechanism
             for attempt in range(MAX_RETRIES + 1):
 
                 try:
                     start_time = time.perf_counter()
-                    # Validate dữ liệu
+
+                    # 1. Validate dữ liệu
                     validate_tool_arguments(tool_name, arguments)
 
                     print("[AGENT] Arguments validated successfully.")
 
-                    # Thực thi Tool
-                    # Kiểm tra Tool có phải hàm bất đồng bộ không
+                    # 2. Human-in-the-loop
+                    if tool_name == "send_email" and not approved:
+
+                        approved = request_human_approval(
+                            tool_name,
+                            arguments
+                        )
+
+                        if not approved:
+                            logging.warning(
+                                f"[request_id={request_id}] "
+                                "Human rejected send_email."
+                            )
+
+                            result = json.dumps({
+                                "status": "rejected",
+                                "message": "Email sending was rejected by human."
+                            }, ensure_ascii=False)
+
+                            break
+
+                    # 3. Execute Tool
                     if inspect.iscoroutinefunction(tool_function):
                         result = asyncio.run(
                             execute_tool_with_timeout(
@@ -354,8 +536,6 @@ def run_agent(email: str):
                                 TOOL_TIMEOUT
                             )
                         )
-
-                
                     else:
                         result = tool_function(**arguments)
 
@@ -369,7 +549,6 @@ def run_agent(email: str):
                         f"[request_id={request_id}] "
                         f"Tool {tool_name} executed successfully."
                     )
-
 
                     # Tool thành công -> dừng Retry
                     break
@@ -398,12 +577,13 @@ def run_agent(email: str):
                             "error": str(e)
                         }, ensure_ascii=False)
 
-            # Gửi kết quả thành công hoặc thất bại về LLM
+            # Gửi kết quả về LLM
             messages.append({
                 "role": "tool",
                 "tool_call_id": tool_call.id,
                 "content": result
             })
+
 
 
 
@@ -434,13 +614,20 @@ class RateLimiter:
 
 if __name__ == "__main__":
 
+#     email = (
+#         "Đơn hàng của tôi bị giao chậm 5 ngày. "
+#         "Tôi rất thất vọng và muốn được hỗ trợ giải quyết."
+#     )
+
+#     run_agent(email)
+    # Kiểm thử quyền truy cập Tool
     email = (
         "Đơn hàng của tôi bị giao chậm 5 ngày. "
         "Tôi rất thất vọng và muốn được hỗ trợ giải quyết."
     )
 
     run_agent(email)
-
+    # test_tool_permission()
 
 # if __name__ == "__main__":
 
