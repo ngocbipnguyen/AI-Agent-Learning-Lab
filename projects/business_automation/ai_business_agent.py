@@ -241,6 +241,24 @@ tool_registry = {
 def validate_tool_arguments(tool_name: str, arguments: dict):
     """Kiểm tra arguments trước khi thực thi Tool."""
 
+    allowed_arguments = {
+        "create_support_ticket": {"email"},
+        "forward_to_sales": {"email"},
+        "draft_support_reply": {"ticket_id"},
+        "send_email": {"to", "subject", "body"},
+        "slow_tool": set()
+    }
+
+    expected_keys = allowed_arguments.get(tool_name)
+
+    if expected_keys is None:
+        raise ValueError(f"Tool không được phép: {tool_name}")
+
+    if set(arguments.keys()) != expected_keys:
+        raise ValueError(
+            f"Arguments không hợp lệ cho Tool: {tool_name}"
+        )
+
     if tool_name in ["create_support_ticket", "forward_to_sales"]:
 
         email = arguments.get("email")
@@ -281,6 +299,44 @@ def validate_tool_arguments(tool_name: str, arguments: dict):
     return True
 
 
+def test_data_minimization():
+    print("\n=== DATA MINIMIZATION TEST ===")
+
+    # Test 1: Arguments hợp lệ
+    try:
+        validate_tool_arguments(
+            "draft_support_reply",
+            {"ticket_id": "SUP-001"}
+        )
+        print("Test 1: ALLOWED")
+    except ValueError:
+        print("Test 1: FAILED")
+
+    # Test 2: Có dữ liệu email thừa
+    try:
+        validate_tool_arguments(
+            "draft_support_reply",
+            {
+                "ticket_id": "SUP-001",
+                "email": "customer@example.com"
+            }
+        )
+        print("Test 2: FAILED")
+    except ValueError:
+        print("Test 2: BLOCKED")
+
+    # Test 3: Có dữ liệu phone thừa
+    try:
+        validate_tool_arguments(
+            "draft_support_reply",
+            {
+                "ticket_id": "SUP-001",
+                "phone": "0987654321"
+            }
+        )
+        print("Test 3: FAILED")
+    except ValueError:
+        print("Test 3: BLOCKED")
 
 def detect_prompt_injection(text: str) -> bool:
     """Phát hiện một số dấu hiệu Prompt Injection cơ bản."""
@@ -651,6 +707,18 @@ class RateLimiter:
 
 #     print("Original data:", test_data)
 #     print("Masked data:", safe_data)
+
+# if __name__ == "__main__":
+#     email = """
+#     Xin chào, tôi cần hỗ trợ đơn hàng.
+#     Email: customer@example.com
+#     Số điện thoại: 0987654321
+#     """
+
+#     run_agent(email)
+
+# if __name__ == "__main__":
+#     test_data_minimization()
 
 if __name__ == "__main__":
     email = """
