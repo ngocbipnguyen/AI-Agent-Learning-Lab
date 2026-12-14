@@ -124,9 +124,8 @@ def draft_support_reply(ticket_id: str):
 
 def send_email(to: str, subject: str, body: str):
     print("\n[EMAIL EXECUTION]")
-    print(f"To: {to}")
-    print(f"Subject: {subject}")
-    print(f"Body: {body}")
+    print("Email sending process started.")
+    print("Recipient and content are hidden.")
 
     return json.dumps({
         "status": "success",
@@ -590,16 +589,18 @@ def run_agent(email: str):
                     break
 
                 except Exception as e:
-                    logging.exception(
+                    logging.error(
+                        f"[request_id={request_id}] "
                         f"Tool {tool_name} failed "
-                        f"(Attempt {attempt + 1}/{MAX_RETRIES + 1})"
+                        f"(Attempt {attempt + 1}/{MAX_RETRIES + 1}) | "
+                        f"error_type={type(e).__name__}"
                     )
 
                     if attempt == MAX_RETRIES:
                         result = json.dumps({
                             "status": "error",
                             "tool": tool_name,
-                            "error": str(e)
+                            "error": mask_sensitive_data(str(e))
                         }, ensure_ascii=False)
 
             # Gửi kết quả về LLM
@@ -637,19 +638,28 @@ class RateLimiter:
         return True
 
 
+# if __name__ == "__main__":
+
+#     test_data = {
+#         "email": "customer@example.com",
+#         "phone": "0987654321"
+#     }
+
+#     safe_data = mask_sensitive_data(
+#         json.dumps(test_data, ensure_ascii=False)
+#     )
+
+#     print("Original data:", test_data)
+#     print("Masked data:", safe_data)
+
 if __name__ == "__main__":
+    email = """
+    Xin chào, tôi cần hỗ trợ đơn hàng.
+    Email: customer@example.com
+    Số điện thoại: 0987654321
+    """
 
-    test_data = {
-        "email": "customer@example.com",
-        "phone": "0987654321"
-    }
-
-    safe_data = mask_sensitive_data(
-        json.dumps(test_data, ensure_ascii=False)
-    )
-
-    print("Original data:", test_data)
-    print("Masked data:", safe_data)
+    run_agent(email)
 
 # if __name__ == "__main__":
 
