@@ -72,21 +72,38 @@ async def execute_tool_with_timeout(
         tool_function(**arguments),
         timeout=timeout
     )
+
+
+# Database mô phỏng lưu Support Tickets
+tickets_db = {}
+
 # TOOL 1: Tạo support ticket
-def create_support_ticket(email: str):
+def create_support_ticket(email: str, owner_email: str):
     # raise RuntimeError("Database connection failed!")
     ticket = {
         "ticket_id": "SUP-001",
         "department": "support",
         "email": email,
+        "owner_email": owner_email,
         "status": "created"
     }
-
+    tickets_db[ticket["ticket_id"]] = ticket
     print("\n[TOOL EXECUTION]")
     print("Support ticket created!")
 
     return json.dumps(ticket, ensure_ascii=False)
 
+
+def check_ticket_access(ticket_id: str, user_email: str):
+    ticket = tickets_db.get(ticket_id)
+
+    if ticket is None:
+        return False
+
+    if ticket["owner_email"] != user_email:
+        return False
+
+    return True
 
 # TOOL 2: Chuyển yêu cầu đến bộ phận bán hàng
 def forward_to_sales(email: str):
@@ -104,7 +121,12 @@ def forward_to_sales(email: str):
 
 
 # TOOL 3
-def draft_support_reply(ticket_id: str):
+def draft_support_reply(ticket_id: str, user_email: str):
+    if not check_ticket_access(ticket_id, user_email):
+        raise PermissionError(
+            "Bạn không có quyền truy cập Support Ticket này."
+        )
+
     draft = {
         "ticket_id": ticket_id,
         "subject": f"Phản hồi yêu cầu hỗ trợ {ticket_id}",
@@ -362,7 +384,7 @@ def detect_prompt_injection(text: str) -> bool:
 
 
 
-def run_agent(email: str):
+def run_agent(email: str, authenticated_user_email: str):
 
     # Kiểm tra Prompt Injection trước khi gửi nội dung cho LLM
     if detect_prompt_injection(email):
@@ -617,7 +639,20 @@ def run_agent(email: str):
                             )
                         )
                     else:
-                        result = tool_function(**arguments)
+                        if tool_name == "create_support_ticket":
+                            result = tool_function(
+                                **arguments,
+                                owner_email=authenticated_user_email
+                            )
+
+                        elif tool_name == "draft_support_reply":
+                            result = tool_function(
+                                **arguments,
+                                user_email=authenticated_user_email
+                            )
+
+                        else:
+                            result = tool_function(**arguments)
 
                     execution_time = time.perf_counter() - start_time
 
@@ -727,7 +762,22 @@ if __name__ == "__main__":
     Số điện thoại: 0987654321
     """
 
-    run_agent(email)
+    run_agent(
+        email,
+        authenticated_user_email="customer@example.com"
+    )
+    print("\n=== DATA ACCESS CONTROL TEST ===")
+
+    try:
+        draft_support_reply(
+            ticket_id="SUP-001",
+            user_email="hacker@example.com"
+        )
+
+        print("Test FAILED: Unauthorized access allowed.")
+
+    except PermissionError:
+        print("Test PASSED: Unauthorized access blocked.")
 
 # if __name__ == "__main__":
 
