@@ -11,6 +11,7 @@ from collections import deque
 import time
 import logging
 import uuid
+import re
 load_dotenv(override=True)
 
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
@@ -286,7 +287,10 @@ def validate_tool_arguments(tool_name: str, arguments: dict):
         email = arguments.get("email")
 
         if not isinstance(email, str) or not email.strip():
-            raise ValueError("Email không hợp lệ.")
+            raise ValueError("Nội dung email không hợp lệ.")
+
+        if len(email) > 5000:
+            raise ValueError("Nội dung email vượt quá giới hạn 5000 ký tự.")
 
     elif tool_name == "draft_support_reply":
 
