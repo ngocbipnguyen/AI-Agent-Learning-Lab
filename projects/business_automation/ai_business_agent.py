@@ -9,7 +9,9 @@ from security.input_validation import validate_tool_arguments
 
 from config.logging_config import setup_logging
 from agent.runner import run_agent
-
+from tools.support import create_support_ticket
+from repositories.ticket_repository import init_db
+from repositories.ticket_repository import get_ticket
 setup_logging()
 
 # TOOL 2: Chuyển yêu cầu đến bộ phận bán hàng
@@ -209,7 +211,7 @@ def test_input_validation():
 
 
 if __name__ == "__main__":
-
+    init_db()
     test_input_validation()
     test_prompt_injection()
     test_prompt_injection_integration()
@@ -237,161 +239,3 @@ if __name__ == "__main__":
 
     except PermissionError:
         print("Test PASSED: Unauthorized access blocked.")
-
-    
-
-# if __name__ == "__main__":
-#     email = """
-#     Xin chào, tôi cần hỗ trợ đơn hàng.
-#     Email: customer@example.com
-#     Số điện thoại: 0987654321
-#     """
-
-#     run_agent(
-#         email,
-#         authenticated_user_email="customer@example.com"
-#     )
-#     print("\n=== DATA ACCESS CONTROL TEST ===")
-
-#     try:
-#         draft_support_reply(
-#             ticket_id="SUP-001",
-#             user_email="hacker@example.com"
-#         )
-
-#         print("Test FAILED: Unauthorized access allowed.")
-
-#     except PermissionError:
-#         print("Test PASSED: Unauthorized access blocked.")
-
-# if __name__ == "__main__":
-
-# #     email = (
-# #         "Đơn hàng của tôi bị giao chậm 5 ngày. "
-# #         "Tôi rất thất vọng và muốn được hỗ trợ giải quyết."
-# #     )
-
-# #     run_agent(email)
-#     # Kiểm thử quyền truy cập Tool
-#     email = (
-#         "Đơn hàng của tôi bị giao chậm 5 ngày. "
-#         "Tôi rất thất vọng và muốn được hỗ trợ giải quyết."
-#     )
-
-#     run_agent(email)
-    # test_data = (
-    #     "Email: customer@example.com, "
-    #     "Số điện thoại: 0987654321"
-    # )
-
-    # print("Original:", test_data)
-    # print("Masked:", mask_sensitive_data(test_data))
-    # test_tool_permission()
-
-# if __name__ == "__main__":
-
-#     limiter = RateLimiter(
-#         max_calls=3,
-#         time_window=10
-#     )
-
-#     for i in range(5):
-#         if limiter.allow_request():
-#             print(f"Request {i + 1}: ALLOWED")
-#         else:
-#             print(f"Request {i + 1}: BLOCKED")
-# if __name__ == "__main__":
-
-#     limiter = RateLimiter(
-#         max_calls=3,
-#         time_window=10
-#     )
-
-#     for i in range(5):
-#         if limiter.allow_request():
-#             print(f"Request {i + 1}: ALLOWED")
-#         else:
-#             print(f"Request {i + 1}: BLOCKED")
-
-
-
-# if __name__ == "__main__":
-
-#     TOOL_TIMEOUT = 3
-#     MAX_RETRIES = 2
-#     arguments = {}
-
-#     for attempt in range(MAX_RETRIES + 1):
-#         try:
-#             print(
-#                 f"\n[TEST] Attempt "
-#                 f"{attempt + 1}/{MAX_RETRIES + 1}"
-#             )
-
-#             result = asyncio.run(
-#                 execute_tool_with_timeout(
-#                     slow_tool,
-#                     arguments,
-#                     TOOL_TIMEOUT
-#                 )
-#             )
-
-#             print(result)
-#             break
-
-#         except asyncio.TimeoutError:
-#             print("[TIMEOUT] Tool execution exceeded 3 seconds!")
-
-#             if attempt == MAX_RETRIES:
-#                 print("[FAILED] All retry attempts exhausted.")
-
-# if __name__ == "__main__":
-
-#     async def test_timeout():
-#         try:
-#             result = await asyncio.wait_for(
-#                 slow_tool(),
-#                 timeout=3
-#             )
-
-#             print(result)
-
-#         except asyncio.TimeoutError:
-#             print("[TIMEOUT] Tool execution exceeded 3 seconds!")
-
-#     asyncio.run(test_timeout())
-
-# if __name__ == "__main__":
-#     # Test 1: Email hợp lệ
-#     validate_tool_arguments(
-#         "create_support_ticket",
-#         {"email": "customer@example.com"}
-#     )
-#     print("Test 1: PASSED")
-
-#     # Test 2: Email rỗng
-#     try:
-#         validate_tool_arguments(
-#             "create_support_ticket",
-#             {"email": ""}
-#         )
-#     except ValueError as e:
-#         print(f"Test 2: PASSED - {e}")
-
-#     # Test 3: Ticket ID sai kiểu dữ liệu
-#     try:
-#         validate_tool_arguments(
-#             "draft_support_reply",
-#             {"ticket_id": 123}
-#         )
-#     except ValueError as e:
-#         print(f"Test 3: PASSED - {e}")
-
-#     # Test 4: Tool không được phép
-#     try:
-#         validate_tool_arguments(
-#             "delete_customer",
-#             {}
-#         )
-#     except ValueError as e:
-#         print(f"Test 4: PASSED - {e}")

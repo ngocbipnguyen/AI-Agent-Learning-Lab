@@ -1,8 +1,7 @@
 
 import json
-
+from repositories.ticket_repository import save_ticket, get_ticket
 # Database mô phỏng lưu Support Tickets
-tickets_db = {}
 
 
 def create_support_ticket(email: str, owner_email: str):
@@ -14,7 +13,7 @@ def create_support_ticket(email: str, owner_email: str):
         "status": "created"
     }
 
-    tickets_db[ticket["ticket_id"]] = ticket
+    save_ticket(ticket)
 
     print("\n[TOOL EXECUTION]")
     print("Support ticket created!")
@@ -23,7 +22,7 @@ def create_support_ticket(email: str, owner_email: str):
 
 
 def check_ticket_access(ticket_id: str, user_email: str):
-    ticket = tickets_db.get(ticket_id)
+    ticket = get_ticket(ticket_id)
 
     if ticket is None:
         return False
