@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from ..schemas.chat import ChatRequest, ChatResponse
 from ...agent.runner import run_agent
@@ -12,11 +12,18 @@ router = APIRouter(
 @router.post("/", response_model=ChatResponse)
 def chat(request: ChatRequest):
 
-    result = run_agent(
-        email=request.email,
-        authenticated_user_email="customer@example.com"
-    )
+    try:
+        result = run_agent(
+            email=request.email,
+            authenticated_user_email="customer@example.com"
+        )
 
-    return ChatResponse(
-        response=str(result)
-    )
+        return ChatResponse(
+            response=str(result)
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="AI Agent encountered an internal error."
+        )
