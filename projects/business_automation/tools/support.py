@@ -1,6 +1,6 @@
 
 import json
-from repositories.ticket_repository import save_ticket, get_ticket
+from ..repositories.ticket_repository import save_ticket, get_ticket
 # Database mô phỏng lưu Support Tickets
 
 

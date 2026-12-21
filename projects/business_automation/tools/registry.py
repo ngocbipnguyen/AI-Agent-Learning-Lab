@@ -1,11 +1,11 @@
-from tools.support import (
+from .support import (
     create_support_ticket,
     draft_support_reply
 )
 
-from tools.sales import forward_to_sales
-from tools.email import send_email
-from tools.slow import slow_tool
+from .sales import forward_to_sales
+from .email import send_email
+from .slow import slow_tool
 
 tool_registry = {
     "create_support_ticket": create_support_ticket,

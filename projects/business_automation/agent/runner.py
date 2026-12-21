@@ -5,20 +5,20 @@ import logging
 import time
 import uuid
 
-from agent.prompts import SYSTEM_PROMPT
-from agent.approval import request_human_approval
-from agent.execution import execute_tool_with_timeout
-from agent.client import client
+from .prompts import SYSTEM_PROMPT
+from .approval import request_human_approval
+from .execution import execute_tool_with_timeout
+from .client import client
 
-from tools.schemas import tools
-from tools.registry import tool_registry
+from ..tools.schemas import tools
+from ..tools.registry import tool_registry
 
-from security.data_masking import mask_sensitive_data
-from security.prompt_guard import detect_prompt_injection
-from security.input_validation import validate_tool_arguments
-from security.rate_limiter import RateLimiter
+from ..security.data_masking import mask_sensitive_data
+from ..security.prompt_guard import detect_prompt_injection
+from ..security.input_validation import validate_tool_arguments
+from ..security.rate_limiter import RateLimiter
 
-from config.settings import (
+from ..config.settings import (
     MODEL_NAME,
     ALLOWED_TOOLS,
     MAX_ITERATIONS,
@@ -105,7 +105,7 @@ def run_agent(email: str, authenticated_user_email: str):
             )
             print(assistant_message.content)
 
-            break
+            return assistant_message.content
 
         # Lưu phản hồi của Assistant có yêu cầu gọi Tool
         messages.append(
