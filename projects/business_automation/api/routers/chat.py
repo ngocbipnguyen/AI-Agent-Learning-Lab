@@ -22,7 +22,9 @@ def chat(request: ChatRequest):
             response=str(result)
         )
 
-    except Exception:
+    except Exception as e:
+        print(f"[API ERROR] {type(e).__name__}: {e}")
+
         raise HTTPException(
             status_code=500,
             detail="AI Agent encountered an internal error."
