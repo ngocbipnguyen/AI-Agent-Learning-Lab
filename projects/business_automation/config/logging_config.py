@@ -1,9 +1,16 @@
 import logging
-
+from .settings import ENVIRONMENT
 
 def setup_logging():
+
+    log_level = (
+        logging.DEBUG
+        if ENVIRONMENT == "development"
+        else logging.INFO
+    )
+
     logging.basicConfig(
-        level=logging.INFO,
+        level=log_level,
         format="%(asctime)s | %(levelname)s | %(message)s",
         handlers=[
             logging.FileHandler(

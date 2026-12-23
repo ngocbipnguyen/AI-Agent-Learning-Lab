@@ -4,14 +4,15 @@ from .routers.chat import router as chat_router
 from ..database import Base, engine
 from ..repositories.models import Ticket
 from .routers.tickets import router as tickets_router
-
+from ..config.settings import DEBUG
 
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="AI Business Agent API",
     description="API for AI-powered business automation",
-    version="1.0.0"
+    version="1.0.0",
+    debug=DEBUG
 )
 
 

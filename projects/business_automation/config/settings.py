@@ -8,11 +8,17 @@ ENV_PATH = BASE_DIR / ".env"
 
 load_dotenv(dotenv_path=ENV_PATH, override=True)
 
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+ENVIRONMENT = os.getenv("ENVIRONMENT", "development")
+if ENVIRONMENT not in {"development", "testing", "production"}:
+    raise ValueError(
+        f"Invalid ENVIRONMENT: {ENVIRONMENT}"
+    )
+DEBUG = ENVIRONMENT == "development"
 
-print("ENV FILE EXISTS:", ENV_PATH.exists())
-print("API KEY LOADED:", bool(OPENAI_API_KEY))
-print("API KEY PREFIX:", OPENAI_API_KEY[:7] if OPENAI_API_KEY else None)
+
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+if not OPENAI_API_KEY:
+    raise ValueError("OPENAI_API_KEY is not configured.")
 
 MODEL_NAME = os.getenv("MODEL_NAME", "gpt-4o-mini")
 
@@ -23,8 +29,8 @@ ALLOWED_TOOLS = {
     "send_email",
 }
 
-MAX_ITERATIONS = 5
+MAX_ITERATIONS = int(os.getenv("MAX_ITERATIONS", "5"))
 
-MAX_RETRIES = 2
+MAX_RETRIES = int(os.getenv("MAX_RETRIES", "2"))
 
-TOOL_TIMEOUT = 3
+TOOL_TIMEOUT = int(os.getenv("TOOL_TIMEOUT", "3"))

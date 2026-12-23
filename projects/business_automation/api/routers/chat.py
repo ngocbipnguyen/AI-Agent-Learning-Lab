@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, BackgroundTasks
 from ..schemas.chat import ChatRequest, ChatResponse
 from ...agent.runner import run_agent
 from ..jobs import create_job, jobs
+from ..schemas.job import JobStatusResponse
 
 router = APIRouter(
     prefix="/chat",
@@ -54,7 +55,10 @@ def chat(
     }
 
 
-@router.get("/jobs/{job_id}")
+@router.get(
+    "/jobs/{job_id}",
+    response_model=JobStatusResponse
+)
 def get_job_status(job_id: str):
 
     job = jobs.get(job_id)
