@@ -15,69 +15,77 @@
 
 import sqlite3
 
-DB_PATH = "projects/business_automation/tickets.db"
+from pathlib import Path
+from ..database import SessionLocal
+from .models import Ticket
 
-
-def get_connection():
-    return sqlite3.connect(DB_PATH)
-
-
-def init_db():
-    conn = get_connection()
-
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS tickets (
-            ticket_id TEXT PRIMARY KEY,
-            department TEXT NOT NULL,
-            email TEXT NOT NULL,
-            owner_email TEXT NOT NULL,
-            status TEXT NOT NULL
-        )
-    """)
-
-    conn.commit()
-    conn.close()
+DB_PATH = Path(__file__).resolve().parents[1] / "tickets.db"
 
 def save_ticket(ticket: dict):
-    conn = get_connection()
 
-    conn.execute("""
-        INSERT OR REPLACE INTO tickets
-        (ticket_id, department, email, owner_email, status)
-        VALUES (?, ?, ?, ?, ?)
-    """, (
-        ticket["ticket_id"],
-        ticket["department"],
-        ticket["email"],
-        ticket["owner_email"],
-        ticket["status"]
-    ))
+    db = SessionLocal()
 
-    conn.commit()
-    conn.close()
+    try:
+        # Tìm ticket đã tồn tại theo ticket_id
+        db_ticket = (
+            db.query(Ticket)
+            .filter(Ticket.ticket_id == ticket["ticket_id"])
+            .first()
+        )
 
-    return ticket
+        if db_ticket is None:
+            # Chưa tồn tại thì tạo mới
+            db_ticket = Ticket(
+                ticket_id=ticket["ticket_id"],
+                department=ticket["department"],
+                email=ticket["email"],
+                owner_email=ticket["owner_email"],
+                status=ticket["status"]
+            )
+
+            db.add(db_ticket)
+
+        else:
+            # Đã tồn tại thì cập nhật dữ liệu
+            db_ticket.department = ticket["department"]
+            db_ticket.email = ticket["email"]
+            db_ticket.owner_email = ticket["owner_email"]
+            db_ticket.status = ticket["status"]
+
+        db.commit()
+        db.refresh(db_ticket)
+
+        return ticket
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()
+
 
 def get_ticket(ticket_id: str):
-    conn = get_connection()
 
-    cursor = conn.execute("""
-        SELECT ticket_id, department, email, owner_email, status
-        FROM tickets
-        WHERE ticket_id = ?
-    """, (ticket_id,))
+    db = SessionLocal()
 
-    row = cursor.fetchone()
+    try:
+        ticket = (
+            db.query(Ticket)
+            .filter(Ticket.ticket_id == ticket_id)
+            .first()
+        )
 
-    conn.close()
+        if ticket is None:
+            return None
 
-    if row is None:
-        return None
+        return {
+            "ticket_id": ticket.ticket_id,
+            "department": ticket.department,
+            "email": ticket.email,
+            "owner_email": ticket.owner_email,
+            "status": ticket.status
+        }
 
-    return {
-        "ticket_id": row[0],
-        "department": row[1],
-        "email": row[2],
-        "owner_email": row[3],
-        "status": row[4]
-    }
+    finally:
+        db.close()

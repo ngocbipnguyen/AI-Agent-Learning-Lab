@@ -12,3 +12,13 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     response: str
+
+
+
+class TicketResponse(BaseModel):
+    ticket_id: str
+    department: str
+    email: str
+    owner_email: str
+    status: str
+    priority: str

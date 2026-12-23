@@ -10,7 +10,6 @@ from security.input_validation import validate_tool_arguments
 from config.logging_config import setup_logging
 from agent.runner import run_agent
 from tools.support import create_support_ticket
-from repositories.ticket_repository import init_db
 from repositories.ticket_repository import get_ticket
 setup_logging()
 
@@ -211,7 +210,6 @@ def test_input_validation():
 
 
 if __name__ == "__main__":
-    init_db()
     test_input_validation()
     test_prompt_injection()
     test_prompt_injection_integration()

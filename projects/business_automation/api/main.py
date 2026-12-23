@@ -1,9 +1,12 @@
 from fastapi import FastAPI
 
 from .routers.chat import router as chat_router
-from ..repositories.ticket_repository import init_db
+from ..database import Base, engine
+from ..repositories.models import Ticket
+from .routers.tickets import router as tickets_router
 
-init_db()
+
+Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="AI Business Agent API",
@@ -13,7 +16,7 @@ app = FastAPI(
 
 
 app.include_router(chat_router)
-
+app.include_router(tickets_router)
 
 @app.get("/")
 def home():

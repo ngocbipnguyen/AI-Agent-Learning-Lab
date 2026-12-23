@@ -1,5 +1,6 @@
-from repositories.ticket_repository import (
-    init_db,
+from projects.business_automation.database import Base, engine
+from projects.business_automation.repositories.models import Ticket
+from projects.business_automation.repositories.ticket_repository import (
     save_ticket,
     get_ticket
 )
@@ -7,7 +8,7 @@ from repositories.ticket_repository import (
 
 def test_save_and_get_ticket():
 
-    init_db()
+    Base.metadata.create_all(bind=engine)
 
     ticket = {
         "ticket_id": "SUP-TEST-001",
@@ -27,7 +28,7 @@ def test_save_and_get_ticket():
 
 def test_get_ticket_not_found():
 
-    init_db()
+    Base.metadata.create_all(bind=engine)
 
     result = get_ticket("SUP-NOT-EXIST")
 
@@ -35,7 +36,7 @@ def test_get_ticket_not_found():
 
 def test_save_ticket_replace_existing():
 
-    init_db()
+    Base.metadata.create_all(bind=engine)
 
     ticket = {
         "ticket_id": "SUP-TEST-002",

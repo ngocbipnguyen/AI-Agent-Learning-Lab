@@ -1,12 +1,16 @@
 import json
 
-from repositories.ticket_repository import init_db, get_ticket
-from tools.support import create_support_ticket, draft_support_reply
-
+from projects.business_automation.database import Base, engine
+from projects.business_automation.repositories.models import Ticket
+from projects.business_automation.repositories.ticket_repository import get_ticket
+from projects.business_automation.tools.support import (
+    create_support_ticket,
+    draft_support_reply
+)
 
 def test_create_ticket_and_draft_reply():
 
-    init_db()
+    Base.metadata.create_all(bind=engine)
 
     # Bước 1: Tạo Support Ticket
     create_support_ticket(
