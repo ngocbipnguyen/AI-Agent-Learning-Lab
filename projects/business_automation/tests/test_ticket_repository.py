@@ -15,10 +15,13 @@ def test_save_and_get_ticket():
         "department": "support",
         "email": "Test customer",
         "owner_email": "test@example.com",
-        "status": "created"
+        "status": "created",
+        "priority": "normal"
     }
 
-    save_ticket(ticket)
+    saved_ticket = save_ticket(ticket)
+
+    assert saved_ticket["priority"] == "normal"
 
     result = get_ticket("SUP-TEST-001")
 
@@ -43,7 +46,8 @@ def test_save_ticket_replace_existing():
         "department": "support",
         "email": "Old content",
         "owner_email": "test@example.com",
-        "status": "created"
+        "status": "created",
+        "priority": "high"
     }
 
     save_ticket(ticket)
@@ -56,3 +60,11 @@ def test_save_ticket_replace_existing():
     result = get_ticket("SUP-TEST-002")
 
     assert result["email"] == "New content"
+    assert result["priority"] == "high"
+    updated_ticket["priority"] = "low"
+
+    save_ticket(updated_ticket)
+
+    result = get_ticket("SUP-TEST-002")
+
+    assert result["priority"] == "low"

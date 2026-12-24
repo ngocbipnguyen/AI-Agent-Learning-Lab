@@ -1,10 +1,14 @@
-from sqlalchemy import Column, String
+from sqlalchemy import Column, String, Index
 
 from ..database import Base
 
 
 class Ticket(Base):
     __tablename__ = "tickets"
+
+    __table_args__ = (
+        Index("ix_tickets_owner_email", "owner_email"),
+    )
 
     ticket_id = Column(String, primary_key=True)
     department = Column(String, nullable=False)

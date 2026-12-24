@@ -40,22 +40,31 @@ def save_ticket(ticket: dict):
                 department=ticket["department"],
                 email=ticket["email"],
                 owner_email=ticket["owner_email"],
-                status=ticket["status"]
+                status=ticket["status"],
+                priority=ticket.get("priority", "normal")
             )
 
             db.add(db_ticket)
 
         else:
-            # Đã tồn tại thì cập nhật dữ liệu
             db_ticket.department = ticket["department"]
             db_ticket.email = ticket["email"]
             db_ticket.owner_email = ticket["owner_email"]
             db_ticket.status = ticket["status"]
+            if "priority" in ticket:
+                db_ticket.priority = ticket["priority"]
 
         db.commit()
         db.refresh(db_ticket)
 
-        return ticket
+        return {
+            "ticket_id": db_ticket.ticket_id,
+            "department": db_ticket.department,
+            "email": db_ticket.email,
+            "owner_email": db_ticket.owner_email,
+            "status": db_ticket.status,
+            "priority": db_ticket.priority
+        }
 
     except Exception:
         db.rollback()
@@ -84,7 +93,8 @@ def get_ticket(ticket_id: str):
             "department": ticket.department,
             "email": ticket.email,
             "owner_email": ticket.owner_email,
-            "status": ticket.status
+            "status": ticket.status,
+            "priority": ticket.priority
         }
 
     finally:
