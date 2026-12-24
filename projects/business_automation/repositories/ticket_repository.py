@@ -1,84 +1,65 @@
-# # Database mô phỏng lưu Support Tickets
-# tickets_db = {}
+import uuid
 
-
-# def save_ticket(ticket: dict):
-#     tickets_db[ticket["ticket_id"]] = ticket
-
-#     return ticket
-
-
-# def get_ticket(ticket_id: str):
-#     ticket = tickets_db.get(ticket_id)
-
-#     return ticket
-
-import sqlite3
-
-from pathlib import Path
 from ..database import SessionLocal
-from .models import Ticket
-
-DB_PATH = Path(__file__).resolve().parents[1] / "tickets.db"
+from .models import Customer, Ticket
 
 def save_ticket(ticket: dict):
 
-    db = SessionLocal()
+    with SessionLocal() as db:
 
-    try:
-        # Tìm ticket đã tồn tại theo ticket_id
-        db_ticket = (
-            db.query(Ticket)
-            .filter(Ticket.ticket_id == ticket["ticket_id"])
-            .first()
-        )
-
-        if db_ticket is None:
-            # Chưa tồn tại thì tạo mới
-            db_ticket = Ticket(
-                ticket_id=ticket["ticket_id"],
-                department=ticket["department"],
-                email=ticket["email"],
-                owner_email=ticket["owner_email"],
-                status=ticket["status"],
-                priority=ticket.get("priority", "normal")
+        try:
+            customer = get_or_create_customer(db, ticket["owner_email"])
+            db_ticket = (
+                db.query(Ticket)
+                .filter(Ticket.ticket_id == ticket["ticket_id"])
+                .first()
             )
 
-            db.add(db_ticket)
+            if db_ticket is None:
+                db_ticket = Ticket(
+                    ticket_id=ticket["ticket_id"],
+                    department=ticket["department"],
+                    email=ticket["email"],
+                    owner_email=ticket["owner_email"],
+                    status=ticket["status"],
+                    priority=ticket.get("priority", "normal"),
+                    customer_id=customer.customer_id
+                )
 
-        else:
-            db_ticket.department = ticket["department"]
-            db_ticket.email = ticket["email"]
-            db_ticket.owner_email = ticket["owner_email"]
-            db_ticket.status = ticket["status"]
-            if "priority" in ticket:
-                db_ticket.priority = ticket["priority"]
+                db.add(db_ticket)
 
-        db.commit()
-        db.refresh(db_ticket)
+            else:
+                db_ticket.department = ticket["department"]
+                db_ticket.email = ticket["email"]
+                db_ticket.owner_email = ticket["owner_email"]
+                db_ticket.customer_id = customer.customer_id
+                db_ticket.status = ticket["status"]
 
-        return {
-            "ticket_id": db_ticket.ticket_id,
-            "department": db_ticket.department,
-            "email": db_ticket.email,
-            "owner_email": db_ticket.owner_email,
-            "status": db_ticket.status,
-            "priority": db_ticket.priority
-        }
+                if "priority" in ticket:
+                    db_ticket.priority = ticket["priority"]
 
-    except Exception:
-        db.rollback()
-        raise
+            db.commit()
+            db.refresh(db_ticket)
 
-    finally:
-        db.close()
+            return {
+                "ticket_id": db_ticket.ticket_id,
+                "department": db_ticket.department,
+                "email": db_ticket.email,
+                "owner_email": db_ticket.owner_email,
+                "customer_id": db_ticket.customer_id,
+                "status": db_ticket.status,
+                "priority": db_ticket.priority
+            }
+
+        except Exception:
+            db.rollback()
+            raise
 
 
 def get_ticket(ticket_id: str):
 
-    db = SessionLocal()
+    with SessionLocal() as db:
 
-    try:
         ticket = (
             db.query(Ticket)
             .filter(Ticket.ticket_id == ticket_id)
@@ -93,9 +74,26 @@ def get_ticket(ticket_id: str):
             "department": ticket.department,
             "email": ticket.email,
             "owner_email": ticket.owner_email,
+            "customer_id": ticket.customer_id,
             "status": ticket.status,
             "priority": ticket.priority
         }
 
-    finally:
-        db.close()
+
+def get_or_create_customer(db, owner_email: str):
+
+    customer = (
+        db.query(Customer)
+        .filter(Customer.email == owner_email)
+        .first()
+    )
+
+    if customer is None:
+        customer = Customer(
+            customer_id=str(uuid.uuid4()),
+            email=owner_email
+        )
+        db.add(customer)
+        db.flush()
+
+    return customer

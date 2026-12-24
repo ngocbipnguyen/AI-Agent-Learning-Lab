@@ -20,5 +20,6 @@ class TicketResponse(BaseModel):
     department: str
     email: str
     owner_email: str
+    customer_id: str
     status: str
     priority: str

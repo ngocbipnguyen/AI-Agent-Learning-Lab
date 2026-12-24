@@ -23,6 +23,9 @@ def test_save_and_get_ticket():
 
     assert saved_ticket["priority"] == "normal"
 
+    ticket["customer_id"] = saved_ticket["customer_id"]
+
+
     result = get_ticket("SUP-TEST-001")
 
     assert result == ticket

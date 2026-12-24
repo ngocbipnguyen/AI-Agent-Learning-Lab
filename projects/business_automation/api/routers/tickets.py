@@ -28,6 +28,7 @@ def get_ticket(ticket_id: str, db: Session = Depends(get_db)):
         "department": ticket.department,
         "email": ticket.email,
         "owner_email": ticket.owner_email,
+        "customer_id": ticket.customer_id,
         "status": ticket.status,
         "priority": ticket.priority
     }
