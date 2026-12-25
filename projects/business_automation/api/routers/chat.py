@@ -2,7 +2,11 @@ from fastapi import APIRouter, HTTPException, BackgroundTasks
 
 from ..schemas.chat import ChatRequest, ChatResponse
 from ...agent.runner import run_agent
-from ..jobs import create_job, jobs
+from ...services.job_service import (
+    create_job,
+    get_job,
+    update_job
+)
 from ..schemas.job import JobStatusResponse
 
 router = APIRouter(
@@ -16,7 +20,7 @@ def process_agent_task(
     email: str,
     authenticated_user_email: str
 ):
-    jobs[job_id]["status"] = "running"
+    update_job(job_id, status="running")
 
     try:
         result = run_agent(
@@ -24,12 +28,18 @@ def process_agent_task(
             authenticated_user_email=authenticated_user_email
         )
 
-        jobs[job_id]["status"] = "completed"
-        jobs[job_id]["result"] = str(result)
+        update_job(
+            job_id,
+            status="completed",
+            result=str(result)
+        )
 
     except Exception as e:
-        jobs[job_id]["status"] = "failed"
-        jobs[job_id]["error"] = str(e)
+        update_job(
+            job_id,
+            status="failed",
+            error=str(e)
+        )
 
         print(f"[BACKGROUND TASK ERROR] {type(e).__name__}: {e}")
 
@@ -55,13 +65,14 @@ def chat(
     }
 
 
+
 @router.get(
     "/jobs/{job_id}",
     response_model=JobStatusResponse
 )
 def get_job_status(job_id: str):
 
-    job = jobs.get(job_id)
+    job = get_job(job_id)
 
     if job is None:
         raise HTTPException(
@@ -70,8 +81,8 @@ def get_job_status(job_id: str):
         )
 
     return {
-        "job_id": job_id,
-        "status": job["status"],
-        "result": job["result"],
-        "error": job["error"]
+        "job_id": job.job_id,
+        "status": job.status,
+        "result": job.result,
+        "error": job.error
     }

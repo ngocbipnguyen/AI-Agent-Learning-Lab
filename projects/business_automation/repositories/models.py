@@ -1,8 +1,10 @@
-from sqlalchemy import Column, String, Index
+from sqlalchemy import (
+    Column, String, Index, ForeignKey,
+    Text, DateTime, func
+)
+from sqlalchemy.orm import relationship
 
 from ..database import Base
-from sqlalchemy import Column, String, Index, ForeignKey
-from sqlalchemy.orm import relationship
 
 
 class Customer(Base):
@@ -37,4 +39,31 @@ class Ticket(Base):
     customer = relationship(
         "Customer",
         back_populates="tickets"
+    )
+
+class Job(Base):
+    __tablename__ = "jobs"
+
+    job_id = Column(String, primary_key=True)
+
+    status = Column(
+        String,
+        nullable=False,
+        default="pending"
+    )
+
+    result = Column(Text, nullable=True)
+    error = Column(Text, nullable=True)
+
+    created_at = Column(
+        DateTime,
+        server_default=func.now(),
+        nullable=False
+    )
+
+    updated_at = Column(
+        DateTime,
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False
     )

@@ -26,8 +26,13 @@ from ..config.settings import (
     TOOL_TIMEOUT
 )
 
+from .context import AgentContext
 
 def run_agent(email: str, authenticated_user_email: str):
+
+    context = AgentContext(
+        authenticated_user_email=authenticated_user_email
+    )
 
     # Kiểm tra Prompt Injection trước khi gửi nội dung cho LLM
     if detect_prompt_injection(email):
@@ -245,18 +250,11 @@ def run_agent(email: str, authenticated_user_email: str):
                             )
                         )
                     else:
-                        if tool_name == "create_support_ticket":
+                        if "context" in inspect.signature(tool_function).parameters:
                             result = tool_function(
                                 **arguments,
-                                owner_email=authenticated_user_email
+                                context=context
                             )
-
-                        elif tool_name == "draft_support_reply":
-                            result = tool_function(
-                                **arguments,
-                                user_email=authenticated_user_email
-                            )
-
                         else:
                             result = tool_function(**arguments)
 

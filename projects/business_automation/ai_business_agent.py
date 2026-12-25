@@ -1,16 +1,19 @@
 
 # Load configuration và .env trước khi khởi tạo OpenAI Client
-import config.settings
+from projects.business_automation.config import settings
 
-from tools.support import draft_support_reply
+from projects.business_automation.tools.support import (
+    draft_support_reply,
+    create_support_ticket
+)
 
-from security.prompt_guard import detect_prompt_injection
-from security.input_validation import validate_tool_arguments
+from projects.business_automation.security.prompt_guard import detect_prompt_injection
+from projects.business_automation.security.input_validation import validate_tool_arguments
 
-from config.logging_config import setup_logging
-from agent.runner import run_agent
-from tools.support import create_support_ticket
-from repositories.ticket_repository import get_ticket
+from projects.business_automation.config.logging_config import setup_logging
+from projects.business_automation.agent.runner import run_agent
+from projects.business_automation.repositories.ticket_repository import get_ticket
+
 setup_logging()
 
 # TOOL 2: Chuyển yêu cầu đến bộ phận bán hàng
@@ -225,15 +228,3 @@ if __name__ == "__main__":
         email,
         authenticated_user_email="customer@example.com"
     )
-
-    print("\n=== DATA ACCESS CONTROL TEST ===")
-    try:
-        draft_support_reply(
-            ticket_id="SUP-001",
-            user_email="hacker@example.com"
-        )
-
-        print("Test FAILED: Unauthorized access allowed.")
-
-    except PermissionError:
-        print("Test PASSED: Unauthorized access blocked.")

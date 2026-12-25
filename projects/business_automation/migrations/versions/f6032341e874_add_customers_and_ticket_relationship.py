@@ -19,14 +19,17 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # 1. Create customers table
-    op.create_table(
-        "customers",
-        sa.Column("customer_id", sa.String(), nullable=False),
-        sa.Column("email", sa.String(), nullable=False),
-        sa.PrimaryKeyConstraint("customer_id"),
-        sa.UniqueConstraint("email")
-    )
+    # 1. Create customers table if it does not exist
+    bind = op.get_bind()
+
+    if not sa.inspect(bind).has_table("customers"):
+        op.create_table(
+            "customers",
+            sa.Column("customer_id", sa.String(), nullable=False),
+            sa.Column("email", sa.String(), nullable=False),
+            sa.PrimaryKeyConstraint("customer_id"),
+            sa.UniqueConstraint("email")
+        )
 
     # 2. Add temporary nullable column
     op.add_column(

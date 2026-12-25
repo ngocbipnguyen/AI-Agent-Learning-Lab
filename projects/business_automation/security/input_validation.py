@@ -41,7 +41,7 @@ def validate_tool_arguments(tool_name: str, arguments: dict):
 
         ticket_id = ticket_id.strip()
 
-        if not re.fullmatch(r"SUP-\d{3,10}", ticket_id):
+        if not re.fullmatch(r"SUP-[A-F0-9]{8}", ticket_id):
             raise ValueError("Ticket ID sai định dạng.")
 
     elif tool_name == "send_email":
