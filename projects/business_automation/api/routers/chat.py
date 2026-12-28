@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, HTTPException, BackgroundTasks, Header
 
 from ..schemas.chat import ChatRequest, ChatResponse
 from ...agent.runner import run_agent
@@ -49,16 +49,31 @@ def process_agent_task(
 @router.post("/", response_model=ChatResponse)
 def chat(
     request: ChatRequest,
-    background_tasks: BackgroundTasks
-):
-    job_id = create_job()
-
-    background_tasks.add_task(
-        process_agent_task,
-        job_id=job_id,
-        email=request.email,
-        authenticated_user_email="customer@example.com"
+    background_tasks: BackgroundTasks,
+    idempotency_key: str = Header(
+        default=None,
+        alias="Idempotency-Key"
     )
+):
+    try:
+        job_id, is_new = create_job(
+            idempotency_key=idempotency_key,
+            email=request.email
+        )
+
+    except ValueError as e:
+        raise HTTPException(
+            status_code=409,
+            detail=str(e)
+        )
+
+    if is_new:
+        background_tasks.add_task(
+            process_agent_task,
+            job_id=job_id,
+            email=request.email,
+            authenticated_user_email="customer@example.com"
+        )
 
     return {
         "response": f"Your request has been accepted. Job ID: {job_id}"

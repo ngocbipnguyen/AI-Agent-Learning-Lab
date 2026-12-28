@@ -46,6 +46,19 @@ class Job(Base):
 
     job_id = Column(String, primary_key=True)
 
+    idempotency_key = Column(
+        String,
+        unique=True,
+        nullable=True,
+        index=True
+    )
+
+    request_hash = Column(
+        String,
+        nullable=True
+    )
+
+
     status = Column(
         String,
         nullable=False,

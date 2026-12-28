@@ -1,19 +1,30 @@
 from ..database import SessionLocal
 from .models import Job
+from sqlalchemy.exc import IntegrityError
 
-
-def create_job(job_id: str):
+def create_job(
+    job_id: str,
+    idempotency_key: str = None,
+    request_hash: str = None
+):
     with SessionLocal() as db:
-        job = Job(
-            job_id=job_id,
-            status="pending"
-        )
+        try:
+            job = Job(
+                job_id=job_id,
+                idempotency_key=idempotency_key,
+                request_hash=request_hash,
+                status="pending"
+            )
 
-        db.add(job)
-        db.commit()
-        db.refresh(job)
+            db.add(job)
+            db.commit()
+            db.refresh(job)
 
-        return job
+            return job
+
+        except IntegrityError:
+            db.rollback()
+            raise
 
 
 def get_job(job_id: str):
@@ -43,3 +54,11 @@ def update_job(job_id: str, **kwargs):
         db.refresh(job)
 
         return job
+
+def get_job_by_idempotency_key(idempotency_key: str):
+    with SessionLocal() as db:
+        return (
+            db.query(Job)
+            .filter(Job.idempotency_key == idempotency_key)
+            .first()
+        )
