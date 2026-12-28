@@ -5,6 +5,7 @@ from ..database import Base, engine
 from ..repositories.models import Ticket
 from .routers.tickets import router as tickets_router
 from ..config.settings import DEBUG
+from .routers.auth import router as auth_router
 
 Base.metadata.create_all(bind=engine)
 
@@ -18,6 +19,7 @@ app = FastAPI(
 
 app.include_router(chat_router)
 app.include_router(tickets_router)
+app.include_router(auth_router)
 
 @app.get("/")
 def home():

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from ..dependencies import get_db
+from ..dependencies_common import get_db
 from ...repositories.models import Ticket
 from ..schemas.chat import TicketResponse
 
