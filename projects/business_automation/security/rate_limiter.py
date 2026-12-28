@@ -1,4 +1,4 @@
-from collections import deque
+from collections import defaultdict, deque
 import time
 
 
@@ -7,17 +7,21 @@ class RateLimiter:
     def __init__(self, max_calls, time_window):
         self.max_calls = max_calls
         self.time_window = time_window
-        self.calls = deque()
 
-    def allow_request(self):
+        # Lưu lịch sử request riêng cho từng user
+        self.calls = defaultdict(deque)
+
+    def allow_request(self, user_id: str):
         now = time.monotonic()
 
-        # Xóa các request đã nằm ngoài time window
-        while self.calls and now - self.calls[0] >= self.time_window:
-            self.calls.popleft()
+        user_calls = self.calls[user_id]
 
-        if len(self.calls) >= self.max_calls:
+        # Xóa request đã hết time window
+        while user_calls and now - user_calls[0] >= self.time_window:
+            user_calls.popleft()
+
+        if len(user_calls) >= self.max_calls:
             return False
 
-        self.calls.append(now)
+        user_calls.append(now)
         return True

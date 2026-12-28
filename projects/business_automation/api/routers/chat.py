@@ -8,6 +8,12 @@ from ...services.job_service import (
     update_job
 )
 from ..schemas.job import JobStatusResponse
+from ...security.rate_limiter import RateLimiter
+
+rate_limiter = RateLimiter(
+    max_calls=5,
+    time_window=60
+)
 
 router = APIRouter(
     prefix="/chat",
@@ -55,6 +61,13 @@ def chat(
         alias="Idempotency-Key"
     )
 ):
+
+    if not rate_limiter.allow_request(request.email):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Please try again later."
+        )
+    
     try:
         job_id, is_new = create_job(
             idempotency_key=idempotency_key,
