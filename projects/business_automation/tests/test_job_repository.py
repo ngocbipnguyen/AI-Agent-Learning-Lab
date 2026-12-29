@@ -3,6 +3,7 @@ import uuid
 from projects.business_automation.repositories.job_repository import (
     create_job,
     get_job,
+    get_job_by_owner,
     get_job_by_idempotency_key,
     update_job
 )
@@ -63,3 +64,40 @@ def test_create_job_with_idempotency_key():
 
     assert saved_job is not None
     assert saved_job.job_id == job_id
+
+
+def test_get_job_by_owner():
+    job_id = str(uuid.uuid4())
+    owner_user_id = str(uuid.uuid4())
+
+    create_job(
+        job_id,
+        owner_user_id=owner_user_id
+    )
+
+    job = get_job_by_owner(
+        job_id,
+        owner_user_id
+    )
+
+    assert job is not None
+    assert job.job_id == job_id
+    assert job.owner_user_id == owner_user_id
+
+
+def test_get_job_by_other_owner():
+    job_id = str(uuid.uuid4())
+    owner_user_id = str(uuid.uuid4())
+    other_user_id = str(uuid.uuid4())
+
+    create_job(
+        job_id,
+        owner_user_id=owner_user_id
+    )
+
+    job = get_job_by_owner(
+        job_id,
+        other_user_id
+    )
+
+    assert job is None

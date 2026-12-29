@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 
 def create_job(
     job_id: str,
+    owner_user_id: str = None,
     idempotency_key: str = None,
     request_hash: str = None
 ):
@@ -11,6 +12,7 @@ def create_job(
         try:
             job = Job(
                 job_id=job_id,
+                owner_user_id=owner_user_id,
                 idempotency_key=idempotency_key,
                 request_hash=request_hash,
                 status="pending"
@@ -60,5 +62,17 @@ def get_job_by_idempotency_key(idempotency_key: str):
         return (
             db.query(Job)
             .filter(Job.idempotency_key == idempotency_key)
+            .first()
+        )
+
+
+def get_job_by_owner(job_id: str, owner_user_id: str):
+    with SessionLocal() as db:
+        return (
+            db.query(Job)
+            .filter(
+                Job.job_id == job_id,
+                Job.owner_user_id == owner_user_id
+            )
             .first()
         )

@@ -3,6 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from ..repositories.job_repository import (
     create_job as repo_create_job,
     get_job as repo_get_job,
+    get_job_by_owner as repo_get_job_by_owner,
     update_job as repo_update_job,
     get_job_by_idempotency_key as repo_get_job_by_idempotency_key
 )
@@ -26,7 +27,11 @@ def generate_request_hash(email: str):
 
 
 
-def create_job(idempotency_key: str = None, email: str = None):
+def create_job(
+    idempotency_key: str = None,
+    email: str = None,
+    owner_user_id: str = None
+):
     request_hash = generate_request_hash(email) if email else None
 
     if idempotency_key:
@@ -35,6 +40,9 @@ def create_job(idempotency_key: str = None, email: str = None):
         )
 
         if existing_job:
+            if existing_job.owner_user_id != owner_user_id:
+                raise ValueError("Idempotency-Key already used")
+
             if existing_job.request_hash != request_hash:
                 raise ValueError(
                     "Idempotency-Key already used with different request content"
@@ -47,6 +55,7 @@ def create_job(idempotency_key: str = None, email: str = None):
     try:
         repo_create_job(
             job_id,
+            owner_user_id=owner_user_id,
             idempotency_key=idempotency_key,
             request_hash=request_hash
         )
@@ -64,6 +73,9 @@ def create_job(idempotency_key: str = None, email: str = None):
         if existing_job is None:
             raise
 
+        if existing_job.owner_user_id != owner_user_id:
+            raise ValueError("Idempotency-Key already used")
+        
         if existing_job.request_hash != request_hash:
             raise ValueError(
                 "Idempotency-Key already used with different request content"
@@ -78,3 +90,6 @@ def get_job(job_id: str):
 
 def update_job(job_id: str, **kwargs):
     return repo_update_job(job_id, **kwargs)
+
+def get_job_by_owner(job_id: str, owner_user_id: str):
+    return repo_get_job_by_owner(job_id, owner_user_id)

@@ -28,7 +28,12 @@ from ..config.settings import (
 
 from .context import AgentContext
 
-def run_agent(email: str, authenticated_user_email: str):
+logger = logging.getLogger(__name__)
+def run_agent(
+    email: str,
+    authenticated_user_email: str,
+    user_id: str
+):
 
     context = AgentContext(
         authenticated_user_email=authenticated_user_email
@@ -50,7 +55,7 @@ def run_agent(email: str, authenticated_user_email: str):
     )
     request_id = str(uuid.uuid4())[:8]
 
-    logging.info(
+    logger.info(
         f"Agent started | request_id={request_id}"
     )
     agent_start_time = time.perf_counter()
@@ -80,18 +85,25 @@ def run_agent(email: str, authenticated_user_email: str):
 
     for iteration in range(MAX_ITERATIONS):
 
-        logging.info(
+        logger.info(
             f"[request_id={request_id}] Agent iteration "
             f"{iteration + 1}/{MAX_ITERATIONS}"
         )
 
-        response = client.chat.completions.create(
-            model=MODEL_NAME,
-            messages=messages,
-            tools=tools,
-            tool_choice="auto",
-            temperature=0
-        )
+        try:
+            response = client.chat.completions.create(
+                model=MODEL_NAME,
+                messages=messages,
+                tools=tools,
+                tool_choice="auto",
+                temperature=0
+            )
+
+        except Exception:
+            logger.exception(
+                f"[request_id={request_id}] OpenAI API request failed."
+            )
+            raise
 
         assistant_message = response.choices[0].message
 
@@ -101,11 +113,11 @@ def run_agent(email: str, authenticated_user_email: str):
             print("\n=== AI BUSINESS AGENT ===")
             total_time = time.perf_counter() - agent_start_time
 
-            logging.info(
+            logger.info(
                 f"[request_id={request_id}] "
                 f"Total execution time: {total_time:.2f}s"
             )
-            logging.info(
+            logger.info(
                 f"[request_id={request_id}] Agent completed successfully."
             )
             print(assistant_message.content)
@@ -124,7 +136,7 @@ def run_agent(email: str, authenticated_user_email: str):
 
             # Kiểm tra Tool có được cấp quyền hay không
             if tool_name not in ALLOWED_TOOLS:
-                logging.warning(
+                logger.warning(
                     f"[request_id={request_id}] "
                     f"Unauthorized tool access: {tool_name}"
                 )
@@ -145,10 +157,35 @@ def run_agent(email: str, authenticated_user_email: str):
 
             # Khởi tạo trạng thái phê duyệt
             approved = False
-            logging.info(
+            logger.info(
                 f"[request_id={request_id}] Selected tool: {tool_name}"
             )
-            arguments = json.loads(tool_call.function.arguments)
+
+            try:
+                arguments = json.loads(
+                    tool_call.function.arguments
+                )
+
+            except json.JSONDecodeError:
+                logger.exception(
+                    f"[request_id={request_id}] "
+                    f"Invalid JSON arguments from tool {tool_name}."
+                )
+
+                result = json.dumps({
+                    "status": "error",
+                    "tool": tool_name,
+                    "error": "Invalid tool arguments format."
+                }, ensure_ascii=False)
+
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": result
+                })
+
+                continue
+
             # Validate và kiểm soát dữ liệu đầu vào
             if tool_name in ["create_support_ticket", "forward_to_sales"]:
                 arguments["email"] = email
@@ -168,7 +205,7 @@ def run_agent(email: str, authenticated_user_email: str):
             if not tool_function:
                 raise ValueError(f"Unknown tool: {tool_name}")
 
-            if not limiter.allow_request():
+            if not limiter.allow_request(user_id):
                 print("[RATE LIMIT] Too many tool calls.")
 
                 result = json.dumps({
@@ -191,7 +228,7 @@ def run_agent(email: str, authenticated_user_email: str):
                 )
 
                 if not approved:
-                    logging.warning(
+                    logger.warning(
                         f"[request_id={request_id}] "
                         "Human rejected send_email."
                     )
@@ -228,7 +265,7 @@ def run_agent(email: str, authenticated_user_email: str):
                         )
 
                         if not approved:
-                            logging.warning(
+                            logger.warning(
                                 f"[request_id={request_id}] "
                                 "Human rejected send_email."
                             )
@@ -260,11 +297,11 @@ def run_agent(email: str, authenticated_user_email: str):
 
                     execution_time = time.perf_counter() - start_time
 
-                    logging.info(
+                    logger.info(
                         f"[request_id={request_id}] "
                         f"Tool {tool_name} completed in {execution_time:.2f}s"
                     )
-                    logging.info(
+                    logger.info(
                         f"[request_id={request_id}] "
                         f"Tool {tool_name} executed successfully."
                     )
@@ -273,7 +310,10 @@ def run_agent(email: str, authenticated_user_email: str):
                     break
 
                 except ValueError as e:
-                    print(f"[VALIDATION ERROR] {tool_name}: {e}")
+                    logger.warning(
+                        f"[request_id={request_id}] "
+                        f"Tool {tool_name} validation failed: {e}"
+                    )
 
                     result = json.dumps({
                         "status": "error",
@@ -282,9 +322,22 @@ def run_agent(email: str, authenticated_user_email: str):
                     }, ensure_ascii=False)
 
                     break
+                except TimeoutError:
+                    logger.warning(
+                        f"[request_id={request_id}] "
+                        f"Tool {tool_name} timed out "
+                        f"(Attempt {attempt + 1}/{MAX_RETRIES + 1})"
+                    )
 
+                    if attempt == MAX_RETRIES:
+                        result = json.dumps({
+                            "status": "error",
+                            "tool": tool_name,
+                            "error": "Tool execution timed out."
+                        }, ensure_ascii=False)    
+                    continue            
                 except Exception as e:
-                    logging.error(
+                    logger.error(
                         f"[request_id={request_id}] "
                         f"Tool {tool_name} failed "
                         f"(Attempt {attempt + 1}/{MAX_RETRIES + 1}) | "

@@ -226,5 +226,6 @@ if __name__ == "__main__":
 
     run_agent(
         email,
-        authenticated_user_email="customer@example.com"
+        authenticated_user_email="customer@example.com",
+        user_id="test_user_001"
     )

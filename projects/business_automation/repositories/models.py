@@ -46,6 +46,13 @@ class Job(Base):
 
     job_id = Column(String, primary_key=True)
 
+    owner_user_id = Column(
+        String,
+        ForeignKey("users.user_id"),
+        nullable=True,
+        index=True
+    )
+
     idempotency_key = Column(
         String,
         unique=True,

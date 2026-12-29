@@ -11,7 +11,12 @@ def setup_logging():
 
     logging.basicConfig(
         level=log_level,
-        format="%(asctime)s | %(levelname)s | %(message)s",
+        format=(
+            "%(asctime)s | "
+            "%(levelname)s | "
+            "%(name)s | "
+            "%(message)s"
+        ),
         handlers=[
             logging.FileHandler(
                 "projects/business_automation/agent.log",

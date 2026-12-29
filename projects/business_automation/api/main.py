@@ -6,8 +6,10 @@ from ..repositories.models import Ticket
 from .routers.tickets import router as tickets_router
 from ..config.settings import DEBUG
 from .routers.auth import router as auth_router
+from ..config.logging_config import setup_logging
 
 Base.metadata.create_all(bind=engine)
+setup_logging()
 
 app = FastAPI(
     title="AI Business Agent API",
