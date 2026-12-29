@@ -1,0 +1,18 @@
+
+services:
+  ai-business-agent:
+    build: .
+    image: ai-business-agent:1.1
+    container_name: ai-business-agent
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_PATH: /data/tickets.db
+    volumes:
+      - ai-business-agent-data:/data
+
+volumes:
+  ai-business-agent-data:
+    external: true

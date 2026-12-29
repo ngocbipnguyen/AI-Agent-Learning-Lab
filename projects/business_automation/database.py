@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from sqlalchemy import create_engine
@@ -7,9 +8,16 @@ from sqlalchemy.pool import QueuePool
 
 # Xác định vị trí database
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "tickets.db"
 
-# Database URL
+DB_PATH = Path(
+    os.environ.get(
+        "DATABASE_PATH",
+        str(BASE_DIR / "tickets.db")
+    )
+)
+
+DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+
 DATABASE_URL = f"sqlite:///{DB_PATH.as_posix()}"
 
 def get_db():
