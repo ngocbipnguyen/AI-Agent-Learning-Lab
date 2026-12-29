@@ -322,6 +322,7 @@ def run_agent(
                     }, ensure_ascii=False)
 
                     break
+
                 except TimeoutError:
                     logger.warning(
                         f"[request_id={request_id}] "
@@ -334,22 +335,24 @@ def run_agent(
                             "status": "error",
                             "tool": tool_name,
                             "error": "Tool execution timed out."
-                        }, ensure_ascii=False)    
-                    continue            
+                        }, ensure_ascii=False)
+
+                    continue
+
                 except Exception as e:
-                    logger.error(
+                    logger.exception(
                         f"[request_id={request_id}] "
-                        f"Tool {tool_name} failed "
-                        f"(Attempt {attempt + 1}/{MAX_RETRIES + 1}) | "
+                        f"Tool {tool_name} failed permanently | "
                         f"error_type={type(e).__name__}"
                     )
 
-                    if attempt == MAX_RETRIES:
-                        result = json.dumps({
-                            "status": "error",
-                            "tool": tool_name,
-                            "error": mask_sensitive_data(str(e))
-                        }, ensure_ascii=False)
+                    result = json.dumps({
+                        "status": "error",
+                        "tool": tool_name,
+                        "error": mask_sensitive_data(str(e))
+                    }, ensure_ascii=False)
+
+                    break
 
             # Gửi kết quả về LLM
             messages.append({
