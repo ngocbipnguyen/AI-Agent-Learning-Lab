@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from ..database import SessionLocal
 from .models import Job
 from sqlalchemy.exc import IntegrityError
@@ -75,4 +77,20 @@ def get_job_by_owner(job_id: str, owner_user_id: str):
                 Job.owner_user_id == owner_user_id
             )
             .first()
+        )
+    
+def get_stale_jobs(stale_after_minutes: int = 10):
+    cutoff_time = (
+        datetime.now(timezone.utc).replace(tzinfo=None)
+        - timedelta(minutes=stale_after_minutes)
+    )
+
+    with SessionLocal() as db:
+        return (
+            db.query(Job)
+            .filter(
+                Job.status == "processing",
+                Job.updated_at < cutoff_time
+            )
+            .all()
         )

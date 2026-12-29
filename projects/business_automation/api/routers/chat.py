@@ -29,7 +29,7 @@ def process_agent_task(
     authenticated_user_email: str,
     user_id: str
 ):
-    update_job(job_id, status="running")
+    update_job(job_id, status="processing")
 
     try:
         result = run_agent(

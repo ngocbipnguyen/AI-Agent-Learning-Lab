@@ -5,11 +5,16 @@ from ..repositories.job_repository import (
     get_job as repo_get_job,
     get_job_by_owner as repo_get_job_by_owner,
     update_job as repo_update_job,
-    get_job_by_idempotency_key as repo_get_job_by_idempotency_key
+    get_job_by_idempotency_key as repo_get_job_by_idempotency_key,
+    get_stale_jobs as repo_get_stale_jobs
 )
 import hashlib
 import json
 
+
+def get_stale_jobs(stale_after_minutes: int = 10):
+    return repo_get_stale_jobs(stale_after_minutes)
+    
 def generate_request_hash(email: str):
     request_data = {
         "email": email

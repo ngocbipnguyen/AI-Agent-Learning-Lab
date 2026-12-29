@@ -7,15 +7,43 @@ from .routers.tickets import router as tickets_router
 from ..config.settings import DEBUG
 from .routers.auth import router as auth_router
 from ..config.logging_config import setup_logging
+from contextlib import asynccontextmanager
+import logging
 
+from ..services.job_service import (
+    get_stale_jobs,
+    update_job
+)
 Base.metadata.create_all(bind=engine)
 setup_logging()
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    stale_jobs = get_stale_jobs(stale_after_minutes=10)
+
+    for job in stale_jobs:
+        update_job(
+            job.job_id,
+            status="failed",
+            error="Job interrupted by server restart"
+        )
+
+        logger.warning(
+            f"Recovered stale job: {job.job_id}"
+        )
+
+    yield
+
 
 app = FastAPI(
     title="AI Business Agent API",
     description="API for AI-powered business automation",
     version="1.0.0",
-    debug=DEBUG
+    debug=DEBUG,
+    lifespan=lifespan
 )
 
 
