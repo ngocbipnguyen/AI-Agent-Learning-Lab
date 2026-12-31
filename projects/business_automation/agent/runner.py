@@ -27,6 +27,8 @@ from ..config.settings import (
 )
 
 from .context import AgentContext
+from .state import AgentState
+
 
 logger = logging.getLogger(__name__)
 def run_agent(
@@ -72,28 +74,30 @@ def run_agent(
         return
 
     safe_email = mask_sensitive_data(email)
-    messages = [
-        {
-            "role": "system",
-            "content": SYSTEM_PROMPT
-        },
-        {
-            "role": "user",
-            "content": safe_email
-        }
-    ]
+    state = AgentState(
+        messages=[
+            {
+                "role": "system",
+                "content": SYSTEM_PROMPT
+            },
+            {
+                "role": "user",
+                "content": safe_email
+            }
+        ]
+    )
 
-    for iteration in range(MAX_ITERATIONS):
+    for state.current_iteration in range(MAX_ITERATIONS):
 
         logger.info(
             f"[request_id={request_id}] Agent iteration "
-            f"{iteration + 1}/{MAX_ITERATIONS}"
+            f"{state.current_iteration + 1}/{MAX_ITERATIONS}"
         )
 
         try:
             response = client.chat.completions.create(
                 model=MODEL_NAME,
-                messages=messages,
+                messages=state.messages,
                 tools=tools,
                 tool_choice="auto",
                 temperature=0
@@ -125,7 +129,7 @@ def run_agent(
             return assistant_message.content
 
         # Lưu phản hồi của Assistant có yêu cầu gọi Tool
-        messages.append(
+        state.messages.append(
             assistant_message.model_dump(exclude_none=True)
         )
 
@@ -146,10 +150,10 @@ def run_agent(
                     "error": f"Permission denied for tool: {tool_name}"
                 }, ensure_ascii=False)
 
-                messages.append({
+                state.messages.append({
                     "role": "tool",
                     "tool_call_id": tool_call.id,
-                    "content": result
+                    "content": json.dumps(result)
                 })
 
                 continue
@@ -178,7 +182,7 @@ def run_agent(
                     "error": "Invalid tool arguments format."
                 }, ensure_ascii=False)
 
-                messages.append({
+                state.messages.append({
                     "role": "tool",
                     "tool_call_id": tool_call.id,
                     "content": result
@@ -213,7 +217,7 @@ def run_agent(
                     "error": "Rate limit exceeded."
                 }, ensure_ascii=False)
 
-                messages.append({
+                state.messages.append({
                     "role": "tool",
                     "tool_call_id": tool_call.id,
                     "content": result
@@ -238,7 +242,7 @@ def run_agent(
                         "message": "Email sending was rejected by human."
                     }, ensure_ascii=False)
 
-                    messages.append({
+                    state.messages.append({
                         "role": "tool",
                         "tool_call_id": tool_call.id,
                         "content": result
@@ -355,7 +359,7 @@ def run_agent(
                     break
 
             # Gửi kết quả về LLM
-            messages.append({
+            state.messages.append({
                 "role": "tool",
                 "tool_call_id": tool_call.id,
                 "content": result
