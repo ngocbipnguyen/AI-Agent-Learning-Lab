@@ -38,11 +38,19 @@ def process_agent_task(
             user_id=user_id
         )
 
-        update_job(
-            job_id,
-            status="completed",
-            result=str(result)
-        )
+        if result.status == "completed":
+            update_job(
+                job_id,
+                status="completed",
+                result=result.response
+            )
+
+        else:
+            update_job(
+                job_id,
+                status="failed",
+                error=result.error or "Agent execution failed."
+            )
 
     except Exception as e:
         update_job(
@@ -52,8 +60,6 @@ def process_agent_task(
         )
 
         print(f"[BACKGROUND TASK ERROR] {type(e).__name__}: {e}")
-
-
 
 
 @router.post("/", response_model=ChatResponse)

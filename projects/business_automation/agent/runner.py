@@ -28,7 +28,7 @@ from ..config.settings import (
 
 from .context import AgentContext
 from .state import AgentState
-
+from .result import AgentResult
 
 logger = logging.getLogger(__name__)
 def run_agent(
@@ -50,7 +50,12 @@ def run_agent(
             "có dấu hiệu Prompt Injection."
         )
 
-        return
+        return AgentResult(
+            request_id=str(uuid.uuid.uuid4())[:8],
+            status="failed",
+            response=None,
+            error="Prompt injection detected."
+        )
     limiter = RateLimiter(
         max_calls=3,
         time_window=10
@@ -75,15 +80,10 @@ def run_agent(
 
     safe_email = mask_sensitive_data(email)
     state = AgentState(
+        request_id=request_id,
         messages=[
-            {
-                "role": "system",
-                "content": SYSTEM_PROMPT
-            },
-            {
-                "role": "user",
-                "content": safe_email
-            }
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": safe_email}
         ]
     )
 
@@ -103,11 +103,20 @@ def run_agent(
                 temperature=0
             )
 
-        except Exception:
+        except Exception as e:
+            state.status = "failed"
+            state.error = str(e)
+
             logger.exception(
                 f"[request_id={request_id}] OpenAI API request failed."
             )
-            raise
+
+            return AgentResult(
+                request_id=state.request_id,
+                status=state.status,
+                response=None,
+                error=state.error
+            )
 
         assistant_message = response.choices[0].message
 
@@ -126,7 +135,13 @@ def run_agent(
             )
             print(assistant_message.content)
 
-            return assistant_message.content
+            state.status = "completed"
+            return AgentResult(
+                request_id=state.request_id,
+                status=state.status,
+                response=assistant_message.content,
+                error=state.error
+            )
 
         # Lưu phản hồi của Assistant có yêu cầu gọi Tool
         state.messages.append(
@@ -369,6 +384,16 @@ def run_agent(
 
 
     else:
+        state.status = "failed"
+        state.error = "Maximum iterations reached."
+
         print("\n[AGENT] Maximum iterations reached.")
+
+        return AgentResult(
+            request_id=state.request_id,
+            status=state.status,
+            response=None,
+            error=state.error
+        )
 
 

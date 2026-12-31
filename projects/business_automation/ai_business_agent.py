@@ -224,8 +224,14 @@ if __name__ == "__main__":
     Số điện thoại: 0987654321
     """
 
-    run_agent(
+    result = run_agent(
         email,
         authenticated_user_email="customer@example.com",
         user_id="test_user_001"
     )
+
+    print("\n=== AGENT RESULT ===")
+    print(f"Request ID: {result.request_id}")
+    print(f"Status: {result.status}")
+    print(f"Response: {result.response}")
+    print(f"Error: {result.error}")
