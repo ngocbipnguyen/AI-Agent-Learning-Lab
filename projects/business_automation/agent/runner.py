@@ -29,6 +29,7 @@ from ..config.settings import (
 from .context import AgentContext
 from .state import AgentState
 from .result import AgentResult
+import openai
 
 logger = logging.getLogger(__name__)
 def run_agent(
@@ -51,7 +52,7 @@ def run_agent(
         )
 
         return AgentResult(
-            request_id=str(uuid.uuid.uuid4())[:8],
+            request_id=str(uuid.uuid4())[:8],
             status="failed",
             response=None,
             error="Prompt injection detected."
@@ -86,175 +87,133 @@ def run_agent(
             {"role": "user", "content": safe_email}
         ]
     )
-
-    for state.current_iteration in range(MAX_ITERATIONS):
-
-        logger.info(
-            f"[request_id={request_id}] Agent iteration "
-            f"{state.current_iteration + 1}/{MAX_ITERATIONS}"
-        )
-
-        try:
-            response = client.chat.completions.create(
-                model=MODEL_NAME,
-                messages=state.messages,
-                tools=tools,
-                tool_choice="auto",
-                temperature=0
-            )
-
-        except Exception as e:
-            state.status = "failed"
-            state.error = str(e)
-
-            logger.exception(
-                f"[request_id={request_id}] OpenAI API request failed."
-            )
-
-            return AgentResult(
-                request_id=state.request_id,
-                status=state.status,
-                response=None,
-                error=state.error
-            )
-
-        assistant_message = response.choices[0].message
-
-        # Nếu LLM không yêu cầu gọi Tool
-        if not assistant_message.tool_calls:
-
-            print("\n=== AI BUSINESS AGENT ===")
-            total_time = time.perf_counter() - agent_start_time
+    try:
+        for state.current_iteration in range(MAX_ITERATIONS):
 
             logger.info(
-                f"[request_id={request_id}] "
-                f"Total execution time: {total_time:.2f}s"
-            )
-            logger.info(
-                f"[request_id={request_id}] Agent completed successfully."
-            )
-            print(assistant_message.content)
-
-            state.status = "completed"
-            return AgentResult(
-                request_id=state.request_id,
-                status=state.status,
-                response=assistant_message.content,
-                error=state.error
+                f"[request_id={request_id}] Agent iteration "
+                f"{state.current_iteration + 1}/{MAX_ITERATIONS}"
             )
 
-        # Lưu phản hồi của Assistant có yêu cầu gọi Tool
-        state.messages.append(
-            assistant_message.model_dump(exclude_none=True)
-        )
+            for attempt in range(MAX_RETRIES + 1):
 
-        # Thực thi các Tool được yêu cầu
-        for tool_call in assistant_message.tool_calls:
+                try:
+                    response = client.chat.completions.create(
+                        model=MODEL_NAME,
+                        messages=state.messages,
+                        tools=tools,
+                        tool_choice="auto",
+                        temperature=0
+                    )
 
-            tool_name = tool_call.function.name
+                    break
 
-            # Kiểm tra Tool có được cấp quyền hay không
-            if tool_name not in ALLOWED_TOOLS:
-                logger.warning(
-                    f"[request_id={request_id}] "
-                    f"Unauthorized tool access: {tool_name}"
-                )
-
-                result = json.dumps({
-                    "status": "error",
-                    "error": f"Permission denied for tool: {tool_name}"
-                }, ensure_ascii=False)
-
-                state.messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": json.dumps(result)
-                })
-
-                continue
-
-
-            # Khởi tạo trạng thái phê duyệt
-            approved = False
-            logger.info(
-                f"[request_id={request_id}] Selected tool: {tool_name}"
-            )
-
-            try:
-                arguments = json.loads(
-                    tool_call.function.arguments
-                )
-
-            except json.JSONDecodeError:
-                logger.exception(
-                    f"[request_id={request_id}] "
-                    f"Invalid JSON arguments from tool {tool_name}."
-                )
-
-                result = json.dumps({
-                    "status": "error",
-                    "tool": tool_name,
-                    "error": "Invalid tool arguments format."
-                }, ensure_ascii=False)
-
-                state.messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": result
-                })
-
-                continue
-
-            # Validate và kiểm soát dữ liệu đầu vào
-            if tool_name in ["create_support_ticket", "forward_to_sales"]:
-                arguments["email"] = email
-
-            print(f"\n[AGENT] Selected tool: {tool_name}")
-            safe_arguments = mask_sensitive_data(
-                json.dumps(arguments, ensure_ascii=False)
-            )
-
-            print(f"[AGENT] Arguments: {safe_arguments}")
-
-            
-            
-
-            tool_function = tool_registry.get(tool_name)
-
-            if not tool_function:
-                raise ValueError(f"Unknown tool: {tool_name}")
-
-            if not limiter.allow_request(user_id):
-                print("[RATE LIMIT] Too many tool calls.")
-
-                result = json.dumps({
-                    "status": "error",
-                    "error": "Rate limit exceeded."
-                }, ensure_ascii=False)
-
-                state.messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": result
-                })
-
-                continue
-            # Human-in-the-loop: yêu cầu xác nhận trước khi gửi email
-            if tool_name == "send_email" and not approved:
-                approved = request_human_approval(
-                    tool_name,
-                    arguments
-                )
-
-                if not approved:
+                except openai.APITimeoutError:
                     logger.warning(
                         f"[request_id={request_id}] "
-                        "Human rejected send_email."
+                        f"OpenAI timeout | attempt={attempt + 1}"
+                    )
+
+                    if attempt == MAX_RETRIES:
+                        raise
+
+                except openai.APIConnectionError:
+                    logger.warning(
+                        f"[request_id={request_id}] "
+                        f"OpenAI connection error | attempt={attempt + 1}"
+                    )
+
+                    if attempt == MAX_RETRIES:
+                        raise
+
+                except openai.RateLimitError:
+                    logger.warning(
+                        f"[request_id={request_id}] "
+                        f"OpenAI rate limit | attempt={attempt + 1}"
+                    )
+
+                    if attempt == MAX_RETRIES:
+                        raise
+
+                time.sleep(2 ** attempt)
+
+            assistant_message = response.choices[0].message
+
+            # Nếu LLM không yêu cầu gọi Tool
+            if not assistant_message.tool_calls:
+
+                print("\n=== AI BUSINESS AGENT ===")
+                total_time = time.perf_counter() - agent_start_time
+
+                logger.info(
+                    f"[request_id={request_id}] "
+                    f"Total execution time: {total_time:.2f}s"
+                )
+                logger.info(
+                    f"[request_id={request_id}] Agent completed successfully."
+                )
+                print(assistant_message.content)
+
+                state.status = "completed"
+                return AgentResult(
+                    request_id=state.request_id,
+                    status=state.status,
+                    response=assistant_message.content,
+                    error=state.error
+                )
+
+            # Lưu phản hồi của Assistant có yêu cầu gọi Tool
+            state.messages.append(
+                assistant_message.model_dump(exclude_none=True)
+            )
+
+            # Thực thi các Tool được yêu cầu
+            for tool_call in assistant_message.tool_calls:
+
+                tool_name = tool_call.function.name
+
+                # Kiểm tra Tool có được cấp quyền hay không
+                if tool_name not in ALLOWED_TOOLS:
+                    logger.warning(
+                        f"[request_id={request_id}] "
+                        f"Unauthorized tool access: {tool_name}"
                     )
 
                     result = json.dumps({
-                        "status": "rejected",
-                        "message": "Email sending was rejected by human."
+                        "status": "error",
+                        "error": f"Permission denied for tool: {tool_name}"
+                    }, ensure_ascii=False)
+
+                    state.messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": json.dumps(result)
+                    })
+
+                    continue
+
+
+                # Khởi tạo trạng thái phê duyệt
+                approved = False
+                logger.info(
+                    f"[request_id={request_id}] Selected tool: {tool_name}"
+                )
+
+                try:
+                    arguments = json.loads(
+                        tool_call.function.arguments
+                    )
+
+                except json.JSONDecodeError:
+                    logger.exception(
+                        f"[request_id={request_id}] "
+                        f"Invalid JSON arguments from tool {tool_name}."
+                    )
+
+                    result = json.dumps({
+                        "status": "error",
+                        "tool": tool_name,
+                        "error": "Invalid tool arguments format."
                     }, ensure_ascii=False)
 
                     state.messages.append({
@@ -264,130 +223,221 @@ def run_agent(
                     })
 
                     continue
-            
-            for attempt in range(MAX_RETRIES + 1):
 
-                try:
-                    start_time = time.perf_counter()
+                # Validate và kiểm soát dữ liệu đầu vào
+                if tool_name in ["create_support_ticket", "forward_to_sales"]:
+                    arguments["email"] = email
 
-                    # 1. Validate dữ liệu
-                    validate_tool_arguments(tool_name, arguments)
+                print(f"\n[AGENT] Selected tool: {tool_name}")
+                safe_arguments = mask_sensitive_data(
+                    json.dumps(arguments, ensure_ascii=False)
+                )
 
-                    print("[AGENT] Arguments validated successfully.")
+                print(f"[AGENT] Arguments: {safe_arguments}")
 
-                    # 2. Human-in-the-loop
-                    if tool_name == "send_email" and not approved:
+                
+                
 
-                        approved = request_human_approval(
-                            tool_name,
-                            arguments
-                        )
+                tool_function = tool_registry.get(tool_name)
 
-                        if not approved:
-                            logger.warning(
-                                f"[request_id={request_id}] "
-                                "Human rejected send_email."
-                            )
-
-                            result = json.dumps({
-                                "status": "rejected",
-                                "message": "Email sending was rejected by human."
-                            }, ensure_ascii=False)
-
-                            break
-
-                    # 3. Execute Tool
-                    if inspect.iscoroutinefunction(tool_function):
-                        result = asyncio.run(
-                            execute_tool_with_timeout(
-                                tool_function,
-                                arguments,
-                                TOOL_TIMEOUT
-                            )
-                        )
-                    else:
-                        if "context" in inspect.signature(tool_function).parameters:
-                            result = tool_function(
-                                **arguments,
-                                context=context
-                            )
-                        else:
-                            result = tool_function(**arguments)
-
-                    execution_time = time.perf_counter() - start_time
-
-                    logger.info(
-                        f"[request_id={request_id}] "
-                        f"Tool {tool_name} completed in {execution_time:.2f}s"
-                    )
-                    logger.info(
-                        f"[request_id={request_id}] "
-                        f"Tool {tool_name} executed successfully."
-                    )
-
-                    # Tool thành công -> dừng Retry
-                    break
-
-                except ValueError as e:
+                if not tool_function:
                     logger.warning(
                         f"[request_id={request_id}] "
-                        f"Tool {tool_name} validation failed: {e}"
+                        f"Unknown tool requested: {tool_name}"
                     )
 
                     result = json.dumps({
                         "status": "error",
                         "tool": tool_name,
-                        "error": str(e)
+                        "error": f"Unknown tool: {tool_name}"
                     }, ensure_ascii=False)
 
-                    break
-
-                except TimeoutError:
-                    logger.warning(
-                        f"[request_id={request_id}] "
-                        f"Tool {tool_name} timed out "
-                        f"(Attempt {attempt + 1}/{MAX_RETRIES + 1})"
-                    )
-
-                    if attempt == MAX_RETRIES:
-                        result = json.dumps({
-                            "status": "error",
-                            "tool": tool_name,
-                            "error": "Tool execution timed out."
-                        }, ensure_ascii=False)
+                    state.messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": result
+                    })
 
                     continue
 
-                except Exception as e:
-                    logger.exception(
-                        f"[request_id={request_id}] "
-                        f"Tool {tool_name} failed permanently | "
-                        f"error_type={type(e).__name__}"
-                    )
+                if not limiter.allow_request(user_id):
+                    print("[RATE LIMIT] Too many tool calls.")
 
                     result = json.dumps({
                         "status": "error",
-                        "tool": tool_name,
-                        "error": mask_sensitive_data(str(e))
+                        "error": "Rate limit exceeded."
                     }, ensure_ascii=False)
 
-                    break
+                    state.messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": result
+                    })
 
-            # Gửi kết quả về LLM
-            state.messages.append({
-                "role": "tool",
-                "tool_call_id": tool_call.id,
-                "content": result
-            })
+                    continue
+                # Human-in-the-loop: yêu cầu xác nhận trước khi gửi email
+                if tool_name == "send_email" and not approved:
+                    approved = request_human_approval(
+                        tool_name,
+                        arguments
+                    )
+
+                    if not approved:
+                        logger.warning(
+                            f"[request_id={request_id}] "
+                            "Human rejected send_email."
+                        )
+
+                        result = json.dumps({
+                            "status": "rejected",
+                            "message": "Email sending was rejected by human."
+                        }, ensure_ascii=False)
+
+                        state.messages.append({
+                            "role": "tool",
+                            "tool_call_id": tool_call.id,
+                            "content": result
+                        })
+
+                        continue
+                
+                for attempt in range(MAX_RETRIES + 1):
+
+                    try:
+                        start_time = time.perf_counter()
+
+                        # 1. Validate dữ liệu
+                        validate_tool_arguments(tool_name, arguments)
+
+                        print("[AGENT] Arguments validated successfully.")
+
+                        # 2. Human-in-the-loop
+                        if tool_name == "send_email" and not approved:
+
+                            approved = request_human_approval(
+                                tool_name,
+                                arguments
+                            )
+
+                            if not approved:
+                                logger.warning(
+                                    f"[request_id={request_id}] "
+                                    "Human rejected send_email."
+                                )
+
+                                result = json.dumps({
+                                    "status": "rejected",
+                                    "message": "Email sending was rejected by human."
+                                }, ensure_ascii=False)
+
+                                break
+
+                        # 3. Execute Tool
+                        if inspect.iscoroutinefunction(tool_function):
+                            result = asyncio.run(
+                                execute_tool_with_timeout(
+                                    tool_function,
+                                    arguments,
+                                    TOOL_TIMEOUT
+                                )
+                            )
+                        else:
+                            if "context" in inspect.signature(tool_function).parameters:
+                                result = tool_function(
+                                    **arguments,
+                                    context=context
+                                )
+                            else:
+                                result = tool_function(**arguments)
+
+                        execution_time = time.perf_counter() - start_time
+
+                        logger.info(
+                            f"[request_id={request_id}] "
+                            f"Tool {tool_name} completed in {execution_time:.2f}s"
+                        )
+                        logger.info(
+                            f"[request_id={request_id}] "
+                            f"Tool {tool_name} executed successfully."
+                        )
+
+                        # Tool thành công -> dừng Retry
+                        break
+
+                    except ValueError as e:
+                        logger.warning(
+                            f"[request_id={request_id}] "
+                            f"Tool {tool_name} validation failed: {e}"
+                        )
+
+                        result = json.dumps({
+                            "status": "error",
+                            "tool": tool_name,
+                            "error": str(e)
+                        }, ensure_ascii=False)
+
+                        break
+
+                    except TimeoutError:
+                        logger.warning(
+                            f"[request_id={request_id}] "
+                            f"Tool {tool_name} timed out "
+                            f"(Attempt {attempt + 1}/{MAX_RETRIES + 1})"
+                        )
+
+                        if attempt == MAX_RETRIES:
+                            result = json.dumps({
+                                "status": "error",
+                                "tool": tool_name,
+                                "error": "Tool execution timed out."
+                            }, ensure_ascii=False)
+
+                        continue
+
+                    except Exception as e:
+                        logger.exception(
+                            f"[request_id={request_id}] "
+                            f"Tool {tool_name} failed permanently | "
+                            f"error_type={type(e).__name__}"
+                        )
+
+                        result = json.dumps({
+                            "status": "error",
+                            "tool": tool_name,
+                            "error": mask_sensitive_data(str(e))
+                        }, ensure_ascii=False)
+
+                        break
+
+                # Gửi kết quả về LLM
+                state.messages.append({
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": result
+                })
 
 
 
 
-    else:
+        else:
+            state.status = "failed"
+            state.error = "Maximum iterations reached."
+
+            print("\n[AGENT] Maximum iterations reached.")
+
+            return AgentResult(
+                request_id=state.request_id,
+                status=state.status,
+                response=None,
+                error=state.error
+            )
+    except Exception as e:
         state.status = "failed"
-        state.error = "Maximum iterations reached."
+        state.error = mask_sensitive_data(str(e))
 
-        print("\n[AGENT] Maximum iterations reached.")
+        logger.exception(
+            f"[request_id={request_id}] Unexpected agent error."
+        )
 
         return AgentResult(
             request_id=state.request_id,
