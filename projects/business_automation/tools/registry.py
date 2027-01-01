@@ -23,15 +23,15 @@ class ToolConfig:
 tool_registry = {
     "create_support_ticket": ToolConfig(
         function=create_support_ticket,
-        retryable=True,
-        max_retries=2,
+        retryable=False,
+        max_retries=0,
         timeout=3
     ),
 
     "forward_to_sales": ToolConfig(
         function=forward_to_sales,
-        retryable=True,
-        max_retries=2,
+        retryable=False,
+        max_retries=0,
         timeout=3
     ),
 

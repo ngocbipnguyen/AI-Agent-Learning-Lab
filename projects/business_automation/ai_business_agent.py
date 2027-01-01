@@ -224,10 +224,17 @@ if __name__ == "__main__":
     Số điện thoại: 0987654321
     """
 
+
+    job_id, is_new = create_job(
+        email=email,
+        owner_user_id="test_user_001"
+    )
+
     result = run_agent(
         email,
         authenticated_user_email="customer@example.com",
-        user_id="test_user_001"
+        user_id="test_user_001",
+        job_id=job_id
     )
 
     print("\n=== AGENT RESULT ===")

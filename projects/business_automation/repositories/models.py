@@ -111,3 +111,47 @@ class User(Base):
         server_default=func.now(),
         nullable=False
     )
+
+
+
+class ToolOperation(Base):
+    __tablename__ = "tool_operations"
+
+    operation_id = Column(String, primary_key=True)
+
+    operation_key = Column(
+        String,
+        nullable=False,
+        index=True
+    )
+
+    job_id = Column(
+        String,
+        ForeignKey("jobs.job_id"),
+        nullable=False,
+        index=True
+    )
+
+    tool_name = Column(String, nullable=False)
+
+    status = Column(
+        String,
+        nullable=False,
+        default="running"
+    )
+
+    result = Column(Text, nullable=True)
+    error = Column(Text, nullable=True)
+
+    created_at = Column(
+        DateTime,
+        server_default=func.now(),
+        nullable=False
+    )
+
+    updated_at = Column(
+        DateTime,
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False
+    )

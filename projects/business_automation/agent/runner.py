@@ -30,17 +30,23 @@ from .context import AgentContext
 from .state import AgentState
 from .result import AgentResult
 import openai
+from ..database import SessionLocal
+from ..repositories.tool_operation_repository import ToolOperationRepository
 
 logger = logging.getLogger(__name__)
 def run_agent(
     email: str,
     authenticated_user_email: str,
-    user_id: str
+    user_id: str,
+    job_id: str
 ):
 
     context = AgentContext(
         authenticated_user_email=authenticated_user_email
     )
+
+    db = SessionLocal()
+    operation_repo = ToolOperationRepository(db)
 
     # Kiểm tra Prompt Injection trước khi gửi nội dung cho LLM
     if detect_prompt_injection(email):
@@ -270,7 +276,21 @@ def run_agent(
                     ensure_ascii=False
                 )
 
+                operation_id = str(uuid.uuid4())
+
+                operation_repo.create(
+                    operation_id=operation_id,
+                    operation_key=operation_key,
+                    job_id=job_id,
+                    tool_name=tool_name
+                )
+
                 if operation_key in state.uncertain_operations:
+                    operation_repo.update_status(
+                        operation_id=operation_id,
+                        status="unknown",
+                        error="Previously timed-out operation. Verification required."
+                    )
                     logger.warning(
                         f"[request_id={request_id}] "
                         f"Blocked uncertain operation: {tool_name}"
@@ -292,6 +312,11 @@ def run_agent(
                     continue
                                 
                 if not limiter.allow_request(user_id):
+                    operation_repo.update_status(
+                        operation_id=operation_id,
+                        status="failed",
+                        error="Rate limit exceeded."
+                    )
                     print("[RATE LIMIT] Too many tool calls.")
 
                     result = json.dumps({
@@ -319,6 +344,12 @@ def run_agent(
                             "Human rejected send_email."
                         )
 
+                        operation_repo.update_status(
+                            operation_id=operation_id,
+                            status="failed",
+                            error="Human approval rejected."
+                        )
+
                         result = json.dumps({
                             "status": "rejected",
                             "message": "Email sending was rejected by human."
@@ -332,6 +363,14 @@ def run_agent(
 
                         continue
                 
+                # operation_id = str(uuid.uuid4())
+
+                # operation_repo.create(
+                #     operation_id=operation_id,
+                #     operation_key=operation_key,
+                #     job_id=job_id,
+                #     tool_name=tool_name
+                # )
                 max_retries = tool_config.max_retries if tool_config.retryable else 0
 
                 for attempt in range(max_retries + 1):
@@ -345,25 +384,25 @@ def run_agent(
                         print("[AGENT] Arguments validated successfully.")
 
                         # 2. Human-in-the-loop
-                        if tool_name == "send_email" and not approved:
+                        # if tool_name == "send_email" and not approved:
 
-                            approved = request_human_approval(
-                                tool_name,
-                                arguments
-                            )
+                        #     approved = request_human_approval(
+                        #         tool_name,
+                        #         arguments
+                        #     )
 
-                            if not approved:
-                                logger.warning(
-                                    f"[request_id={request_id}] "
-                                    "Human rejected send_email."
-                                )
+                        #     if not approved:
+                        #         logger.warning(
+                        #             f"[request_id={request_id}] "
+                        #             "Human rejected send_email."
+                        #         )
 
-                                result = json.dumps({
-                                    "status": "rejected",
-                                    "message": "Email sending was rejected by human."
-                                }, ensure_ascii=False)
+                        #         result = json.dumps({
+                        #             "status": "rejected",
+                        #             "message": "Email sending was rejected by human."
+                        #         }, ensure_ascii=False)
 
-                                break
+                        #         break
 
                         # 3. Execute Tool
                         if inspect.iscoroutinefunction(tool_function):
@@ -394,6 +433,12 @@ def run_agent(
                             f"Tool {tool_name} executed successfully."
                         )
 
+                        operation_repo.update_status(
+                            operation_id=operation_id,
+                            status="completed",
+                            result=result
+                        )
+
                         # Tool thành công -> dừng Retry
                         break
 
@@ -401,6 +446,12 @@ def run_agent(
                         logger.warning(
                             f"[request_id={request_id}] "
                             f"Tool {tool_name} validation failed: {e}"
+                        )
+
+                        operation_repo.update_status(
+                            operation_id=operation_id,
+                            status="failed",
+                            error=mask_sensitive_data(str(e))
                         )
 
                         result = json.dumps({
@@ -420,6 +471,11 @@ def run_agent(
 
                         if not tool_config.retryable:
                             state.uncertain_operations.add(operation_key)
+                            operation_repo.update_status(
+                                operation_id=operation_id,
+                                status="unknown",
+                                error="Tool execution timed out. Execution status is unknown."
+                            )
                             result = json.dumps({
                                 "status": "unknown",
                                 "tool": tool_name,
@@ -428,8 +484,16 @@ def run_agent(
                             break
 
                         if attempt == max_retries:
+                            operation_repo.update_status(
+                                operation_id=operation_id,
+                                status="unknown",
+                                error="Tool execution timed out after maximum retries. Execution status requires verification."
+                            )
+
+                            state.uncertain_operations.add(operation_key)
+
                             result = json.dumps({
-                                "status": "error",
+                                "status": "unknown",
                                 "tool": tool_name,
                                 "error": "Tool execution timed out after maximum retries."
                             }, ensure_ascii=False)
@@ -443,6 +507,17 @@ def run_agent(
                             f"Tool {tool_name} failed permanently | "
                             f"error_type={type(e).__name__}"
                         )
+
+                        operation_repo.update_status(
+                            operation_id=operation_id,
+                            status="unknown",
+                            error=mask_sensitive_data(
+                                f"Tool execution raised an exception. "
+                                f"External side effect may have occurred: {str(e)}"
+                            )
+                        )
+                        state.uncertain_operations.add(operation_key)
+
 
                         result = json.dumps({
                             "status": "error",
@@ -488,5 +563,8 @@ def run_agent(
             response=None,
             error=state.error
         )
+
+    finally:
+        db.close()
 
 

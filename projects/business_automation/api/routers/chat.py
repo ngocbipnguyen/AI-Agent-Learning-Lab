@@ -35,7 +35,8 @@ def process_agent_task(
         result = run_agent(
             email=email,
             authenticated_user_email=authenticated_user_email,
-            user_id=user_id
+            user_id=user_id,
+            job_id=job_id
         )
 
         if result.status == "completed":

@@ -104,7 +104,8 @@ def test_retryable_tool_retries_after_timeout(monkeypatch):
     result = runner.run_agent(
         email="Please draft a support reply.",
         authenticated_user_email="customer@example.com",
-        user_id="user_123"
+        user_id="user_123",
+        job_id="test_job_123"
     )
 
     assert result.status == "completed"
@@ -187,7 +188,8 @@ def test_non_retryable_tool_does_not_retry(monkeypatch):
     result = runner.run_agent(
         email="Please send a test email.",
         authenticated_user_email="customer@example.com",
-        user_id="user_123"
+        user_id="user_123",
+        job_id="test_job_123"
     )
 
     assert result.status == "completed"
@@ -288,7 +290,8 @@ def test_unknown_operation_is_blocked(monkeypatch):
     result = runner.run_agent(
         email="Please send a test email.",
         authenticated_user_email="customer@example.com",
-        user_id="user_123"
+        user_id="user_123",
+        job_id="test_job_123"
     )
 
     assert result.status == "completed"
@@ -394,7 +397,8 @@ def test_different_operation_is_not_blocked(monkeypatch):
     result = runner.run_agent(
         email="Please send emails to customer A and B.",
         authenticated_user_email="customer@example.com",
-        user_id="user_123"
+        user_id="user_123",
+        job_id="test_job_123"
     )
 
     assert result.status == "completed"
