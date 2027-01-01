@@ -11,3 +11,4 @@ class AgentState:
 
     status: str = "running"
     error: Optional[str] = None
+    uncertain_operations: set = field(default_factory=set)

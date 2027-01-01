@@ -238,9 +238,9 @@ def run_agent(
                 
                 
 
-                tool_function = tool_registry.get(tool_name)
+                tool_config = tool_registry.get(tool_name)
 
-                if not tool_function:
+                if not tool_config:
                     logger.warning(
                         f"[request_id={request_id}] "
                         f"Unknown tool requested: {tool_name}"
@@ -259,7 +259,38 @@ def run_agent(
                     })
 
                     continue
+                
+                tool_function = tool_config.function
+                operation_key = json.dumps(
+                    {
+                        "tool": tool_name,
+                        "arguments": arguments
+                    },
+                    sort_keys=True,
+                    ensure_ascii=False
+                )
 
+                if operation_key in state.uncertain_operations:
+                    logger.warning(
+                        f"[request_id={request_id}] "
+                        f"Blocked uncertain operation: {tool_name}"
+                    )
+
+                    result = json.dumps({
+                        "status": "unknown",
+                        "tool": tool_name,
+                        "error": "This operation previously timed out. "
+                                "Please verify its execution status before retrying."
+                    }, ensure_ascii=False)
+
+                    state.messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": result
+                    })
+
+                    continue
+                                
                 if not limiter.allow_request(user_id):
                     print("[RATE LIMIT] Too many tool calls.")
 
@@ -301,7 +332,9 @@ def run_agent(
 
                         continue
                 
-                for attempt in range(MAX_RETRIES + 1):
+                max_retries = tool_config.max_retries if tool_config.retryable else 0
+
+                for attempt in range(max_retries + 1):
 
                     try:
                         start_time = time.perf_counter()
@@ -338,7 +371,7 @@ def run_agent(
                                 execute_tool_with_timeout(
                                     tool_function,
                                     arguments,
-                                    TOOL_TIMEOUT
+                                    tool_config.timeout
                                 )
                             )
                         else:
@@ -382,15 +415,25 @@ def run_agent(
                         logger.warning(
                             f"[request_id={request_id}] "
                             f"Tool {tool_name} timed out "
-                            f"(Attempt {attempt + 1}/{MAX_RETRIES + 1})"
+                            f"(Attempt {attempt + 1}/{max_retries + 1})"
                         )
 
-                        if attempt == MAX_RETRIES:
+                        if not tool_config.retryable:
+                            state.uncertain_operations.add(operation_key)
+                            result = json.dumps({
+                                "status": "unknown",
+                                "tool": tool_name,
+                                "error": "Tool execution timed out. Execution status is unknown."
+                            }, ensure_ascii=False)
+                            break
+
+                        if attempt == max_retries:
                             result = json.dumps({
                                 "status": "error",
                                 "tool": tool_name,
-                                "error": "Tool execution timed out."
+                                "error": "Tool execution timed out after maximum retries."
                             }, ensure_ascii=False)
+                            break
 
                         continue
 
