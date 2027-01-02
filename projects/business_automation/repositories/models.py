@@ -65,6 +65,16 @@ class Job(Base):
         nullable=True
     )
 
+    started_at = Column(
+        DateTime,
+        nullable=True
+    )
+    
+    finished_at = Column(
+        DateTime,
+        nullable=True
+    )
+
 
     status = Column(
         String,

@@ -11,7 +11,7 @@ from .routers.auth import router as auth_router
 from ..config.logging_config import setup_logging
 from contextlib import asynccontextmanager
 import logging
-
+from .routers.metrics import router as metrics_router
 from ..services.job_service import (
     get_stale_jobs,
     update_job
@@ -78,6 +78,7 @@ app = FastAPI(
 app.include_router(chat_router)
 app.include_router(tickets_router)
 app.include_router(auth_router)
+app.include_router(metrics_router)
 
 @app.get("/")
 def home():

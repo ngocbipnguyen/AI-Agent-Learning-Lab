@@ -33,6 +33,7 @@ import openai
 from ..database import SessionLocal
 from ..repositories.tool_operation_repository import ToolOperationRepository
 import hashlib
+from ..config.logging_config import get_context_logger
 logger = logging.getLogger(__name__)
 def run_agent(
     email: str,
@@ -69,9 +70,13 @@ def run_agent(
     )
     request_id = str(uuid.uuid4())[:8]
 
-    logger.info(
-        f"Agent started | request_id={request_id}"
+    logger = get_context_logger(
+        __name__,
+        request_id=request_id,
+        job_id=job_id
     )
+
+    logger.info("Agent started")
     agent_start_time = time.perf_counter()
     TEST_RATE_LIMIT = False
     if TEST_RATE_LIMIT:
@@ -97,8 +102,7 @@ def run_agent(
         for state.current_iteration in range(MAX_ITERATIONS):
 
             logger.info(
-                f"[request_id={request_id}] Agent iteration "
-                f"{state.current_iteration + 1}/{MAX_ITERATIONS}"
+                f"Agent iteration {state.current_iteration + 1}/{MAX_ITERATIONS}"
             )
 
             for attempt in range(MAX_RETRIES + 1):
@@ -116,7 +120,6 @@ def run_agent(
 
                 except openai.APITimeoutError:
                     logger.warning(
-                        f"[request_id={request_id}] "
                         f"OpenAI timeout | attempt={attempt + 1}"
                     )
 
@@ -125,7 +128,6 @@ def run_agent(
 
                 except openai.APIConnectionError:
                     logger.warning(
-                        f"[request_id={request_id}] "
                         f"OpenAI connection error | attempt={attempt + 1}"
                     )
 
@@ -134,7 +136,6 @@ def run_agent(
 
                 except openai.RateLimitError:
                     logger.warning(
-                        f"[request_id={request_id}] "
                         f"OpenAI rate limit | attempt={attempt + 1}"
                     )
 
@@ -152,11 +153,10 @@ def run_agent(
                 total_time = time.perf_counter() - agent_start_time
 
                 logger.info(
-                    f"[request_id={request_id}] "
                     f"Total execution time: {total_time:.2f}s"
                 )
                 logger.info(
-                    f"[request_id={request_id}] Agent completed successfully."
+                     "Agent completed successfully."
                 )
                 print(assistant_message.content)
 
@@ -181,7 +181,6 @@ def run_agent(
                 # Kiểm tra Tool có được cấp quyền hay không
                 if tool_name not in ALLOWED_TOOLS:
                     logger.warning(
-                        f"[request_id={request_id}] "
                         f"Unauthorized tool access: {tool_name}"
                     )
 
@@ -202,7 +201,7 @@ def run_agent(
                 # Khởi tạo trạng thái phê duyệt
                 approved = False
                 logger.info(
-                    f"[request_id={request_id}] Selected tool: {tool_name}"
+                    f"Selected tool: {tool_name}"
                 )
 
                 try:
@@ -212,7 +211,6 @@ def run_agent(
 
                 except json.JSONDecodeError:
                     logger.exception(
-                        f"[request_id={request_id}] "
                         f"Invalid JSON arguments from tool {tool_name}."
                     )
 
@@ -248,7 +246,6 @@ def run_agent(
 
                 if not tool_config:
                     logger.warning(
-                        f"[request_id={request_id}] "
                         f"Unknown tool requested: {tool_name}"
                     )
 
@@ -293,7 +290,6 @@ def run_agent(
                     for operation in previous_operations
                 ):
                     logger.warning(
-                        f"[request_id={request_id}] "
                         f"Blocked previously uncertain operation: {tool_name}"
                     )
 
@@ -328,7 +324,6 @@ def run_agent(
                         error="Previously timed-out operation. Verification required."
                     )
                     logger.warning(
-                        f"[request_id={request_id}] "
                         f"Blocked uncertain operation: {tool_name}"
                     )
 
@@ -376,7 +371,6 @@ def run_agent(
 
                     if not approved:
                         logger.warning(
-                            f"[request_id={request_id}] "
                             "Human rejected send_email."
                         )
 
@@ -409,7 +403,14 @@ def run_agent(
                 # )
                 max_retries = tool_config.max_retries if tool_config.retryable else 0
 
+                # Count one logical tool execution, regardless of retries.
+                state.total_tool_executions += 1
+
                 for attempt in range(max_retries + 1):
+
+                    # Count additional attempts as retries.
+                    if attempt > 0:
+                        state.total_tool_retries += 1
 
                     try:
                         start_time = time.perf_counter()
@@ -429,7 +430,6 @@ def run_agent(
 
                         #     if not approved:
                         #         logger.warning(
-                        #             f"[request_id={request_id}] "
                         #             "Human rejected send_email."
                         #         )
 
@@ -460,12 +460,13 @@ def run_agent(
 
                         execution_time = time.perf_counter() - start_time
 
+                        state.total_tool_execution_time += execution_time
+                        state.successful_tool_executions += 1
+
                         logger.info(
-                            f"[request_id={request_id}] "
                             f"Tool {tool_name} completed in {execution_time:.2f}s"
                         )
                         logger.info(
-                            f"[request_id={request_id}] "
                             f"Tool {tool_name} executed successfully."
                         )
 
@@ -479,8 +480,8 @@ def run_agent(
                         break
 
                     except ValueError as e:
+                        state.failed_tool_executions += 1
                         logger.warning(
-                            f"[request_id={request_id}] "
                             f"Tool {tool_name} validation failed: {e}"
                         )
 
@@ -500,12 +501,12 @@ def run_agent(
 
                     except TimeoutError:
                         logger.warning(
-                            f"[request_id={request_id}] "
                             f"Tool {tool_name} timed out "
                             f"(Attempt {attempt + 1}/{max_retries + 1})"
                         )
 
                         if not tool_config.retryable:
+                            state.failed_tool_executions += 1
                             state.uncertain_operations.add(operation_key)
                             operation_repo.update_status(
                                 operation_id=operation_id,
@@ -520,6 +521,7 @@ def run_agent(
                             break
 
                         if attempt == max_retries:
+                            state.failed_tool_executions += 1
                             operation_repo.update_status(
                                 operation_id=operation_id,
                                 status="unknown",
@@ -538,8 +540,8 @@ def run_agent(
                         continue
 
                     except Exception as e:
+                        state.failed_tool_executions += 1
                         logger.exception(
-                            f"[request_id={request_id}] "
                             f"Tool {tool_name} failed permanently | "
                             f"error_type={type(e).__name__}"
                         )
@@ -590,7 +592,7 @@ def run_agent(
         state.error = mask_sensitive_data(str(e))
 
         logger.exception(
-            f"[request_id={request_id}] Unexpected agent error."
+            "Unexpected agent error."
         )
 
         return AgentResult(
@@ -601,6 +603,16 @@ def run_agent(
         )
 
     finally:
+        logger.info(
+            "Agent Metrics | "
+            f"total_executions={state.total_tool_executions} | "
+            f"successful={state.successful_tool_executions} | "
+            f"failed={state.failed_tool_executions} | "
+            f"retries={state.total_tool_retries} | "
+            f"total_execution_time={state.total_tool_execution_time:.2f}s | "
+            f"average_execution_time={state.average_tool_execution_time:.2f}s"
+        )
+
         db.close()
 
 

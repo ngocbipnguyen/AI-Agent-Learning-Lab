@@ -3,6 +3,94 @@ from datetime import datetime, timedelta, timezone
 from ..database import SessionLocal
 from .models import Job
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func, case
+
+
+def get_job_metrics():
+    with SessionLocal() as db:
+        metrics = (
+            db.query(
+                func.count(Job.job_id).label("total_jobs"),
+
+                func.sum(
+                    case(
+                        (Job.status == "completed", 1),
+                        else_=0
+                    )
+                ).label("successful_jobs"),
+
+                func.sum(
+                    case(
+                        (Job.status == "failed", 1),
+                        else_=0
+                    )
+                ).label("failed_jobs"),
+
+                func.sum(
+                    case(
+                        (Job.status == "processing", 1),
+                        else_=0
+                    )
+                ).label("processing_jobs")
+            )
+            .one()
+        )
+
+        duration_records = (
+            db.query(
+                Job.started_at,
+                Job.finished_at
+            )
+            .filter(
+                Job.status.in_(["completed", "failed"]),
+                Job.started_at.isnot(None),
+                Job.finished_at.isnot(None)
+            )
+            .all()
+        )
+
+        durations = [
+            (finished_at - started_at).total_seconds()
+            for started_at, finished_at in duration_records
+            if finished_at >= started_at
+        ]
+
+        completed_jobs = (
+            (metrics.successful_jobs or 0)
+            + (metrics.failed_jobs or 0)
+        )
+
+        success_rate = (
+            (metrics.successful_jobs or 0) / completed_jobs * 100
+            if completed_jobs > 0
+            else 0
+        )
+
+        failure_rate = (
+            (metrics.failed_jobs or 0) / completed_jobs * 100
+            if completed_jobs > 0
+            else 0
+        )
+        average_job_duration = (
+            sum(durations) / len(durations)
+            if durations else 0
+        )
+
+        min_job_duration = min(durations) if durations else 0
+
+        max_job_duration = max(durations) if durations else 0
+
+        return {
+            "total_jobs": metrics.total_jobs or 0,
+            "successful_jobs": metrics.successful_jobs or 0,
+            "failed_jobs": metrics.failed_jobs or 0,
+            "processing_jobs": metrics.processing_jobs or 0,
+            "success_rate": round(success_rate, 2),
+            "failure_rate": round(failure_rate, 2),
+            "average_job_duration": round(average_job_duration, 2),
+            "min_job_duration": round(min_job_duration, 2),
+            "max_job_duration": round(max_job_duration, 2)
+        }
 
 def create_job(
     job_id: str,

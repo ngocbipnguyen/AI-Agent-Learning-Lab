@@ -11,7 +11,7 @@ from ..schemas.job import JobStatusResponse
 from ...security.rate_limiter import RateLimiter
 from ..dependencies.auth import get_current_user
 from ...repositories.models import User
-
+from datetime import datetime, timezone
 rate_limiter = RateLimiter(
     max_calls=5,
     time_window=60
@@ -29,7 +29,11 @@ def process_agent_task(
     authenticated_user_email: str,
     user_id: str
 ):
-    update_job(job_id, status="processing")
+    update_job(
+        job_id,
+        status="processing",
+        started_at=datetime.now(timezone.utc).replace(tzinfo=None)
+    )
 
     try:
         result = run_agent(
@@ -43,21 +47,24 @@ def process_agent_task(
             update_job(
                 job_id,
                 status="completed",
-                result=result.response
+                result=result,
+                finished_at=datetime.now(timezone.utc).replace(tzinfo=None)
             )
 
         else:
             update_job(
                 job_id,
                 status="failed",
-                error=result.error or "Agent execution failed."
+                error=result.error or "Agent execution failed.",
+                finished_at=datetime.now(timezone.utc).replace(tzinfo=None)
             )
 
     except Exception as e:
         update_job(
             job_id,
             status="failed",
-            error=str(e)
+            error=str(e),
+            finished_at=datetime.now(timezone.utc).replace(tzinfo=None)
         )
 
         print(f"[BACKGROUND TASK ERROR] {type(e).__name__}: {e}")
