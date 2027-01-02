@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from projects.business_automation.agent import runner
 from projects.business_automation.tools.registry import ToolConfig
-
+import uuid
 
 class FakeAssistantMessage:
     def __init__(self, content, tool_calls):
@@ -105,7 +105,7 @@ def test_retryable_tool_retries_after_timeout(monkeypatch):
         email="Please draft a support reply.",
         authenticated_user_email="customer@example.com",
         user_id="user_123",
-        job_id="test_job_123"
+        job_id=f"test_job_{uuid.uuid4()}"
     )
 
     assert result.status == "completed"
@@ -189,7 +189,7 @@ def test_non_retryable_tool_does_not_retry(monkeypatch):
         email="Please send a test email.",
         authenticated_user_email="customer@example.com",
         user_id="user_123",
-        job_id="test_job_123"
+        job_id=f"test_job_{uuid.uuid4()}"
     )
 
     assert result.status == "completed"
@@ -291,7 +291,7 @@ def test_unknown_operation_is_blocked(monkeypatch):
         email="Please send a test email.",
         authenticated_user_email="customer@example.com",
         user_id="user_123",
-        job_id="test_job_123"
+        job_id=f"test_job_{uuid.uuid4()}"
     )
 
     assert result.status == "completed"
@@ -398,7 +398,7 @@ def test_different_operation_is_not_blocked(monkeypatch):
         email="Please send emails to customer A and B.",
         authenticated_user_email="customer@example.com",
         user_id="user_123",
-        job_id="test_job_123"
+        job_id=f"test_job_{uuid.uuid4()}"
     )
 
     assert result.status == "completed"

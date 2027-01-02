@@ -2,6 +2,8 @@ from fastapi import FastAPI
 
 from .routers.chat import router as chat_router
 from ..database import Base, engine
+from ..database import SessionLocal
+from ..repositories.tool_operation_repository import ToolOperationRepository
 from ..repositories.models import Ticket
 from .routers.tickets import router as tickets_router
 from ..config.settings import DEBUG
@@ -22,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # 1. Recover stale jobs
     stale_jobs = get_stale_jobs(stale_after_minutes=10)
 
     for job in stale_jobs:
@@ -34,6 +37,31 @@ async def lifespan(app: FastAPI):
         logger.warning(
             f"Recovered stale job: {job.job_id}"
         )
+
+    # 2. Recover interrupted tool operations
+    db = SessionLocal()
+
+    try:
+        operation_repo = ToolOperationRepository(db)
+
+        running_operations = operation_repo.get_running_operations()
+
+        for operation in running_operations:
+            operation_repo.update_status(
+                operation_id=operation.operation_id,
+                status="unknown",
+                error="Operation interrupted by server restart. "
+                      "External side effect may have occurred."
+            )
+
+            logger.warning(
+                f"Recovered interrupted operation: "
+                f"{operation.operation_id}, "
+                f"tool={operation.tool_name}"
+            )
+
+    finally:
+        db.close()
 
     yield
 

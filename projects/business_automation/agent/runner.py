@@ -32,7 +32,7 @@ from .result import AgentResult
 import openai
 from ..database import SessionLocal
 from ..repositories.tool_operation_repository import ToolOperationRepository
-
+import hashlib
 logger = logging.getLogger(__name__)
 def run_agent(
     email: str,
@@ -267,8 +267,9 @@ def run_agent(
                     continue
                 
                 tool_function = tool_config.function
-                operation_key = json.dumps(
+                operation_payload = json.dumps(
                     {
+                        "job_id": job_id,
                         "tool": tool_name,
                         "arguments": arguments
                     },
@@ -276,8 +277,43 @@ def run_agent(
                     ensure_ascii=False
                 )
 
-                operation_id = str(uuid.uuid4())
+                operation_key = hashlib.sha256(
+                    operation_payload.encode("utf-8")
+                ).hexdigest()
 
+
+
+                # Check persisted operation before creating a new one
+                previous_operations = operation_repo.get_all_by_operation_key(
+                    operation_key
+                )
+
+                if any(
+                    operation.status in ("running", "unknown")
+                    for operation in previous_operations
+                ):
+                    logger.warning(
+                        f"[request_id={request_id}] "
+                        f"Blocked previously uncertain operation: {tool_name}"
+                    )
+
+                    result = json.dumps({
+                        "status": "unknown",
+                        "tool": tool_name,
+                        "error": "Previous operation has not been verified. "
+                                "Execution blocked to prevent duplicate side effects."
+                    }, ensure_ascii=False)
+
+                    state.messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": result
+                    })
+
+                    continue
+
+
+                operation_id = str(uuid.uuid4())
                 operation_repo.create(
                     operation_id=operation_id,
                     operation_key=operation_key,

@@ -183,3 +183,50 @@ def test_get_all_by_operation_key():
 
     finally:
         db.close()
+
+
+
+def test_get_running_operations():
+
+    job_id = str(uuid.uuid4())
+
+    running_id = str(uuid.uuid4())
+    completed_id = str(uuid.uuid4())
+
+    create_job(job_id)
+
+    db = SessionLocal()
+
+    try:
+        repository = ToolOperationRepository(db)
+
+        repository.create(
+            operation_id=running_id,
+            operation_key=f"EMAIL-{running_id}",
+            job_id=job_id,
+            tool_name="send_email"
+        )
+
+        repository.create(
+            operation_id=completed_id,
+            operation_key=f"EMAIL-{completed_id}",
+            job_id=job_id,
+            tool_name="send_email"
+        )
+
+        repository.update_status(
+            operation_id=completed_id,
+            status="completed"
+        )
+
+        operations = repository.get_running_operations()
+
+        operation_ids = {
+            operation.operation_id for operation in operations
+        }
+
+        assert running_id in operation_ids
+        assert completed_id not in operation_ids
+
+    finally:
+        db.close()

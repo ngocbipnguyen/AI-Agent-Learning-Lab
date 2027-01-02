@@ -71,3 +71,10 @@ class ToolOperationRepository:
         ).order_by(
             ToolOperation.created_at.desc()
         ).all()
+
+    def get_running_operations(self):
+        return self.db.query(ToolOperation).filter_by(
+            status="running"
+        ).order_by(
+            ToolOperation.created_at.asc()
+        ).all()
